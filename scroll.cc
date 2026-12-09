@@ -23,103 +23,34 @@
 #include "scroll.h"
 #include "data.h"
 
-#if defined(__GNUC__) && defined(__i386__)
-#define USE_MMX 1
+/*
+ * SSE2 support on x86. It's always present on x86_64, while on i386 it's
+ * selected at runtime with __builtin_cpu_supports(). The function is
+ * compiled with the target attribute, so no global -msse2 is required.
+ * GCC supports the target attribute with intrinsics starting from
+ * version 4.9. DJGPP is excluded because plain DOS may not enable the
+ * SSE state in CR4.
+ */
+#if (defined(__x86_64__) || defined(__i386__)) && !defined(__DJGPP__) \
+	&& (defined(__clang__) || (defined(__GNUC__) && (__GNUC__ > 4 || (__GNUC__ == 4 && __GNUC_MINOR__ >= 9))))
+#define USE_SSE2 1
+#include <emmintrin.h>
 #endif
 
-static unsigned compare_line(unsigned width, unsigned height, unsigned char* p0, unsigned char* p1, unsigned line)
+/*
+ * NEON support on ARM, selected at compile time. It's always present on AArch64.
+ */
+#if defined(__ARM_NEON) || defined(__ARM_NEON__)
+#define USE_NEON 1
+#include <arm_neon.h>
+#endif
+
+static unsigned compare_line_def(unsigned width, unsigned height, const unsigned char* p0, const unsigned char* p1, unsigned line)
 {
 	unsigned i, j;
 	unsigned count = 0;
 
 	for(i=0;i<height;++i) {
-#if defined(USE_MMX)
-		/* MMX ASM optimized version */
-		j = width;
-		while (j >= 8) {
-			unsigned char data[16] = { 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1 };
-
-			unsigned run = j / 8;
-
-			if (run > 255)
-				run = 255; /* prevent overflow in the sum byte registers */
-
-			j = j - run * 8;
-
-			__asm__ __volatile__(
-				"movq 0(%3), %%mm2\n"
-				"movq 8(%3), %%mm3\n"
-
-				"0:\n"
-
-				"movq 0(%0), %%mm0\n"
-				"movq 0(%1), %%mm1\n"
-
-				"pcmpeqb %%mm0, %%mm1\n"
-				"pand %%mm3, %%mm1\n"
-				"paddb %%mm1, %%mm2\n"
-
-				"addl $8, %0\n"
-				"addl $8, %1\n"
-
-				"decl %2\n"
-				"jnz 0b\n"
-
-				"movq %%mm2, 0(%3)\n"
-
-				: "+r" (p0), "+r" (p1), "+r" (run)
-				: "r" (data)
-				: "cc", "memory"
-			);
-
-			count += data[0];
-			count += data[1];
-			count += data[2];
-			count += data[3];
-			count += data[4];
-			count += data[5];
-			count += data[6];
-			count += data[7];
-		}
-		while (j > 0) {
-			if (p0[0] == p1[0])
-				++count;
-			++p0;
-			++p1;
-			--j;
-		}
-#else
-#if defined(USE_OPTC)
-		/* C optimized version */
-		j = width;
-		while (j >= 4) {
-			unsigned v0 = *(unsigned*)p0;
-			unsigned v1 = *(unsigned*)p1;
-			v0 ^= v1;
-			if (v0) {
-				if ((v0 & 0x000000FF) == 0)
-					++count;
-				if ((v0 & 0x0000FF00) == 0)
-					++count;
-				if ((v0 & 0x00FF0000) == 0)
-					++count;
-				if ((v0 & 0xFF000000) == 0)
-					++count;
-			} else {
-				count += 4;
-			}
-			p0 += 4;
-			p1 += 4;
-			j -= 4;
-		}
-		while (j > 0) {
-			if (p0[0] == p1[0])
-				++count;
-			++p0;
-			++p1;
-			--j;
-		}
-#else
 		/* standard C implementation */
 		for(j=0;j<width;++j) {
 			if (p0[0] == p1[0])
@@ -127,19 +58,128 @@ static unsigned compare_line(unsigned width, unsigned height, unsigned char* p0,
 			++p0;
 			++p1;
 		}
-#endif
-#endif
 		p0 += line - width;
 		p1 += line - width;
 	}
 
-#if defined(USE_MMX)
-	__asm__ __volatile__ (
-		"emms"
-	);
-#endif
+	return count;
+}
+
+#if USE_SSE2
+__attribute__((target("sse2")))
+static unsigned compare_line_sse2(unsigned width, unsigned height, const unsigned char* p0, const unsigned char* p1, unsigned line)
+{
+	unsigned i;
+	unsigned count = 0;
+	const __m128i zero = _mm_setzero_si128();
+
+	for(i=0;i<height;++i) {
+		unsigned j = 0;
+		__m128i acc64 = zero;
+
+		while (j + 16 <= width) {
+			/* each 8 bit lane counts at most 255 matches before overflowing */
+			unsigned run = (width - j) / 16;
+			__m128i acc8 = zero;
+
+			if (run > 255)
+				run = 255;
+
+			for(;run;--run) {
+				__m128i a = _mm_loadu_si128((const __m128i*)(p0 + j));
+				__m128i b = _mm_loadu_si128((const __m128i*)(p1 + j));
+				/* equal bytes are 0xFF (-1), so subtracting increments the lane */
+				acc8 = _mm_sub_epi8(acc8, _mm_cmpeq_epi8(a, b));
+				j += 16;
+			}
+
+			/* horizontal sum of the 8 bit lanes into two 64 bit lanes */
+			acc64 = _mm_add_epi64(acc64, _mm_sad_epu8(acc8, zero));
+		}
+
+		count += _mm_cvtsi128_si32(acc64) + _mm_cvtsi128_si32(_mm_unpackhi_epi64(acc64, acc64));
+
+		for(;j<width;++j) {
+			if (p0[j] == p1[j])
+				++count;
+		}
+
+		p0 += line;
+		p1 += line;
+	}
 
 	return count;
+}
+#endif
+
+#if USE_NEON
+static unsigned compare_line_neon(unsigned width, unsigned height, const unsigned char* p0, const unsigned char* p1, unsigned line)
+{
+	unsigned i;
+	unsigned count = 0;
+
+	for(i=0;i<height;++i) {
+		unsigned j = 0;
+		uint64x2_t acc64 = vdupq_n_u64(0);
+
+		while (j + 16 <= width) {
+			/* each 8 bit lane counts at most 255 matches before overflowing */
+			unsigned run = (width - j) / 16;
+			uint8x16_t acc8 = vdupq_n_u8(0);
+
+			if (run > 255)
+				run = 255;
+
+			for(;run;--run) {
+				uint8x16_t a = vld1q_u8(p0 + j);
+				uint8x16_t b = vld1q_u8(p1 + j);
+				/* equal bytes are 0xFF (-1), so subtracting increments the lane */
+				acc8 = vsubq_u8(acc8, vceqq_u8(a, b));
+				j += 16;
+			}
+
+			/* horizontal sum of the 8 bit lanes into two 64 bit lanes */
+			acc64 = vaddq_u64(acc64, vpaddlq_u32(vpaddlq_u16(vpaddlq_u8(acc8))));
+		}
+
+		count += (unsigned)(vgetq_lane_u64(acc64, 0) + vgetq_lane_u64(acc64, 1));
+
+		for(;j<width;++j) {
+			if (p0[j] == p1[j])
+				++count;
+		}
+
+		p0 += line;
+		p1 += line;
+	}
+
+	return count;
+}
+#endif
+
+static unsigned compare_line(unsigned width, unsigned height, const unsigned char* p0, const unsigned char* p1, unsigned line)
+{
+#if USE_NEON
+	return compare_line_neon(width, height, p0, p1, line);
+#else
+#if USE_SSE2
+#if defined(__SSE2__)
+	/* SSE2 always available, like on x86_64 */
+	return compare_line_sse2(width, height, p0, p1, line);
+#else
+	static int has_sse2 = -1;
+
+	if (has_sse2 < 0) {
+		__builtin_cpu_init();
+		has_sse2 = __builtin_cpu_supports("sse2") != 0;
+	}
+
+	if (has_sse2)
+		return compare_line_sse2(width, height, p0, p1, line);
+#endif
+#endif
+	return compare_line_def(width, height, p0, p1, line);
+#endif
 }
 
 static unsigned compare_shift(int x, int y, unsigned width, unsigned height, unsigned char* p0, unsigned char* p1, unsigned pixel, unsigned line)
