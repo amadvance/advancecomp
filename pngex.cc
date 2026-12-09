@@ -30,22 +30,22 @@
 
 using namespace std;
 
-void png_compress(shrink_t level, data_ptr& out_ptr, unsigned& out_size, const unsigned char* img_ptr, unsigned img_scanline, unsigned img_pixel, unsigned x, unsigned y, unsigned dx, unsigned dy)
+/**
+ * Prepare the uncompressed IDAT data of a rectangle of the image.
+ * Each row is prefixed with the PNG filter byte 0 (no filter), followed
+ * by the raw pixels of the row.
+ * The result is the data used by a "replacement" image.
+ */
+void png_filter(data_ptr& fil_ptr, unsigned& fil_size, const unsigned char* img_ptr, unsigned img_scanline, unsigned img_pixel, unsigned x, unsigned y, unsigned dx, unsigned dy)
 {
-	data_ptr fil_ptr;
-	unsigned fil_size;
 	unsigned fil_scanline;
-	data_ptr z_ptr;
-	unsigned z_size;
 	unsigned i;
 	unsigned char* p0;
 
 	fil_scanline = dx * img_pixel + 1;
 	fil_size = dy * fil_scanline;
-	z_size = oversize_zlib(fil_size);
 
 	fil_ptr = data_alloc(fil_size);
-	z_ptr = data_alloc(z_size);
 
 	p0 = fil_ptr;
 
@@ -57,31 +57,25 @@ void png_compress(shrink_t level, data_ptr& out_ptr, unsigned& out_size, const u
 	}
 
 	assert(p0 == fil_ptr + fil_size);
-
-	if (!compress_zlib(level, z_ptr, z_size, fil_ptr, fil_size)) {
-		throw error() << "Failed compression";
-	}
-
-	out_ptr = z_ptr;
-	out_size = z_size;
 }
 
-void png_compress_delta(shrink_t level, data_ptr& out_ptr, unsigned& out_size, const unsigned char* img_ptr, unsigned img_scanline, unsigned img_pixel, const unsigned char* prev_ptr, unsigned prev_scanline, unsigned x, unsigned y, unsigned dx, unsigned dy)
+/**
+ * Prepare the uncompressed IDAT data of the difference between a rectangle
+ * of the image and the same rectangle of the previous image.
+ * Each row is prefixed with the PNG filter byte 0 (no filter), followed
+ * by the byte by byte difference (modulo 256) of the two images.
+ * The result is the data used by a MNG "block pixel addition" delta image.
+ */
+void png_filter_delta(data_ptr& fil_ptr, unsigned& fil_size, const unsigned char* img_ptr, unsigned img_scanline, unsigned img_pixel, const unsigned char* prev_ptr, unsigned prev_scanline, unsigned x, unsigned y, unsigned dx, unsigned dy)
 {
-	data_ptr fil_ptr;
-	unsigned fil_size;
 	unsigned fil_scanline;
-	data_ptr z_ptr;
-	unsigned z_size;
 	unsigned i;
 	unsigned char* p0;
 
 	fil_scanline = dx * img_pixel + 1;
 	fil_size = dy * fil_scanline;
-	z_size = oversize_zlib(fil_size);
 
 	fil_ptr = data_alloc(fil_size);
-	z_ptr = data_alloc(z_size);
 
 	p0 = fil_ptr;
 
@@ -96,6 +90,19 @@ void png_compress_delta(shrink_t level, data_ptr& out_ptr, unsigned& out_size, c
 	}
 
 	assert(p0 == fil_ptr + fil_size);
+}
+
+/**
+ * Compress the data prepared by png_filter() or png_filter_delta()
+ * in the zlib format used by the IDAT chunk.
+ */
+void png_compress_filtered(shrink_t level, data_ptr& out_ptr, unsigned& out_size, const unsigned char* fil_ptr, unsigned fil_size)
+{
+	data_ptr z_ptr;
+	unsigned z_size;
+
+	z_size = oversize_zlib(fil_size);
+	z_ptr = data_alloc(z_size);
 
 	if (!compress_zlib(level, z_ptr, z_size, fil_ptr, fil_size)) {
 		throw error() << "Failed compression";
@@ -103,6 +110,26 @@ void png_compress_delta(shrink_t level, data_ptr& out_ptr, unsigned& out_size, c
 
 	out_ptr = z_ptr;
 	out_size = z_size;
+}
+
+void png_compress(shrink_t level, data_ptr& out_ptr, unsigned& out_size, const unsigned char* img_ptr, unsigned img_scanline, unsigned img_pixel, unsigned x, unsigned y, unsigned dx, unsigned dy)
+{
+	data_ptr fil_ptr;
+	unsigned fil_size;
+
+	png_filter(fil_ptr, fil_size, img_ptr, img_scanline, img_pixel, x, y, dx, dy);
+
+	png_compress_filtered(level, out_ptr, out_size, fil_ptr, fil_size);
+}
+
+void png_compress_delta(shrink_t level, data_ptr& out_ptr, unsigned& out_size, const unsigned char* img_ptr, unsigned img_scanline, unsigned img_pixel, const unsigned char* prev_ptr, unsigned prev_scanline, unsigned x, unsigned y, unsigned dx, unsigned dy)
+{
+	data_ptr fil_ptr;
+	unsigned fil_size;
+
+	png_filter_delta(fil_ptr, fil_size, img_ptr, img_scanline, img_pixel, prev_ptr, prev_scanline, x, y, dx, dy);
+
+	png_compress_filtered(level, out_ptr, out_size, fil_ptr, fil_size);
 }
 
 void png_compress_palette_delta(data_ptr& out_ptr, unsigned& out_size, const unsigned char* pal_ptr, unsigned pal_size, const unsigned char* prev_ptr, unsigned prev_size)

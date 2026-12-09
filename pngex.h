@@ -39,6 +39,22 @@ inline void throw_png_error()
 
 void png_print_chunk(unsigned type, unsigned char* data, unsigned size);
 
+void png_filter(
+	data_ptr& fil_ptr, unsigned& fil_size,
+	const unsigned char* img_ptr, unsigned img_scanline, unsigned img_pixel,
+	unsigned x, unsigned y, unsigned dx, unsigned dy
+);
+void png_filter_delta(
+	data_ptr& fil_ptr, unsigned& fil_size,
+	const unsigned char* img_ptr, unsigned img_scanline, unsigned img_pixel,
+	const unsigned char* prev_ptr, unsigned prev_scanline,
+	unsigned x, unsigned y, unsigned dx, unsigned dy
+);
+void png_compress_filtered(
+	shrink_t level,
+	data_ptr& out_ptr, unsigned& out_size,
+	const unsigned char* fil_ptr, unsigned fil_size
+);
 void png_compress(
 	shrink_t level,
 	data_ptr& out_ptr, unsigned& out_size,
