@@ -80,6 +80,29 @@ adv_error adv_mng_write_signature(adv_fz* f, unsigned* count)
 	return 0;
 }
 
+/**
+ * Check if the displayed frame is completely inside the working area.
+ * The displayed frame is at position dat_x, dat_y of the working area,
+ * and it has size frame_width x frame_height. The working area has size
+ * dat_width x dat_height, and it may be larger than the frame, for example
+ * when it contains a scrolling background.
+ * The check is written to avoid any overflow, as all the values come from
+ * the file and they may be arbitrary.
+ * \return 0 if the frame is inside, -1 if not.
+ */
+static adv_error mng_check_position(adv_mng* mng)
+{
+	if (mng->dat_x < 0 || mng->dat_y < 0)
+		return -1;
+	if (mng->frame_width > mng->dat_width || mng->frame_height > mng->dat_height)
+		return -1;
+	if ((unsigned)mng->dat_x > mng->dat_width - mng->frame_width)
+		return -1;
+	if ((unsigned)mng->dat_y > mng->dat_height - mng->frame_height)
+		return -1;
+	return 0;
+}
+
 static adv_error mng_read_ihdr(adv_mng* mng, adv_fz* f, const unsigned char* ihdr, unsigned ihdr_size)
 {
 	unsigned type;
@@ -95,11 +118,10 @@ static adv_error mng_read_ihdr(adv_mng* mng, adv_fz* f, const unsigned char* ihd
 
 	mng->dat_width = be_uint32_read(ihdr + 0);
 	mng->dat_height = be_uint32_read(ihdr + 4);
-	if (mng->dat_x < 0 || mng->dat_x + mng->frame_width > mng->dat_width) {
-		error_set("Frame not complete");
-		goto err;
-	}
-	if (mng->dat_y < 0 || mng->dat_y + mng->frame_height > mng->dat_height) {
+
+	/* here the size of the working area is known, and it's possible */
+	/* to fully check the position set by DEFI, see mng_read_defi() */
+	if (mng_check_position(mng) != 0) {
 		error_set("Frame not complete");
 		goto err;
 	}
@@ -350,13 +372,31 @@ static adv_error mng_read_defi(adv_mng* mng, unsigned char* defi, unsigned defi_
 		mng->dat_y = 0;
 	}
 
-	if (mng->dat_x < 0 || mng->dat_x >= (int)mng->frame_width) {
-		error_set("Invalid move");
-		return -1;
-	}
-	if (mng->dat_y < 0 || mng->dat_y >= (int)mng->frame_height) {
-		error_set("Invalid move");
-		return -1;
+	/*
+	 * The position is inside the working area, that may be larger than
+	 * the frame, for example 224x705 for a 224x256 frame with a vertical
+	 * scrolling background. So it can't be checked against the frame size.
+	 *
+	 * If the working area is already known, because a previous IHDR was
+	 * read, check the position against it, as a following DHDR will use
+	 * it without other checks.
+	 *
+	 * Otherwise the size of the working area is not yet known, as the IHDR
+	 * chunk comes after the DEFI one. In this case only reject negative
+	 * positions, and the complete check is done when reading the IHDR in
+	 * mng_read_ihdr(), before any use of the position. A DHDR without
+	 * a previous IHDR is already rejected by mng_read_delta().
+	 */
+	if (mng->dat_ptr) {
+		if (mng_check_position(mng) != 0) {
+			error_set("Invalid move");
+			return -1;
+		}
+	} else {
+		if (mng->dat_x < 0 || mng->dat_y < 0) {
+			error_set("Invalid move");
+			return -1;
+		}
 	}
 
 	return 0;
@@ -396,11 +436,7 @@ static adv_error mng_read_move(adv_mng* mng, adv_fz* f, unsigned char* move, uns
 		return -1;
 	}
 
-	if (mng->dat_x < 0 || mng->dat_x + mng->frame_width > mng->dat_width) {
-		error_set("Invalid move");
-		return -1;
-	}
-	if (mng->dat_y < 0 || mng->dat_y + mng->frame_height > mng->dat_height) {
+	if (mng_check_position(mng) != 0) {
 		error_set("Invalid move");
 		return -1;
 	}
