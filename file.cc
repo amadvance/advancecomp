@@ -11,7 +11,7 @@
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details. 
+ * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
@@ -102,7 +102,7 @@ bool file_exists(const string& path)
 {
 	struct stat s;
 	if (stat(path.c_str(), &s) != 0) {
-		if (errno!=ENOENT)
+		if (errno != ENOENT)
 			throw error() << "Failed stat file " << path;
 
 		return false;
@@ -120,7 +120,7 @@ void file_write(const string& path, const char* data, unsigned size)
 	if (!f)
 		throw error() << "Failed open for write file " << path;
 
-	if (fwrite(data, size, 1, f)!=1) {
+	if (fwrite(data, size, 1, f) != 1) {
 		fclose(f);
 
 		remove(path.c_str());
@@ -148,13 +148,13 @@ void file_read(const string& path, char* data, unsigned offset, unsigned size)
 	if (!f)
 		throw error() << "Failed open for read file " << path;
 
-	if (fseek(f, offset, SEEK_SET)!=0) {
+	if (fseek(f, offset, SEEK_SET) != 0) {
 		fclose(f);
 
 		throw error() << "Failed seek file " << path;
 	}
 
-	if (fread(data, size, 1, f)!=1) {
+	if (fread(data, size, 1, f) != 1) {
 		fclose(f);
 
 		throw error() << "Failed read file " << path;
@@ -169,7 +169,7 @@ void file_read(const string& path, char* data, unsigned offset, unsigned size)
 time_t file_time(const string& path)
 {
 	struct stat s;
-	if (stat(path.c_str(), &s)!=0)
+	if (stat(path.c_str(), &s) != 0)
 		throw error() << "Failed stat file " << path;
 
 	return s.st_mtime;
@@ -195,7 +195,7 @@ void file_utime(const string& path, time_t tod)
 unsigned file_size(const string& path)
 {
 	struct stat s;
-	if (stat(path.c_str(), &s)!=0)
+	if (stat(path.c_str(), &s) != 0)
 		throw error() << "Failed stat file " << path;
 
 	return s.st_size;
@@ -251,8 +251,8 @@ void file_copy(const string& path1, const string& path2)
  */
 void file_move(const string& path1, const string& path2)
 {
-	if (rename(path1.c_str(), path2.c_str())!=0
-		&& errno==EXDEV) {
+	if (rename(path1.c_str(), path2.c_str()) != 0
+		&& errno == EXDEV) {
 
 		try {
 			file_copy(path1, path2);
@@ -273,7 +273,7 @@ void file_move(const string& path1, const string& path2)
  */
 void file_remove(const string& path1)
 {
-	if (remove(path1.c_str())!=0) {
+	if (remove(path1.c_str()) != 0) {
 		throw error() << "Failed remove of " << path1;
 	}
 }
@@ -283,7 +283,7 @@ void file_remove(const string& path1)
  */
 void file_rename(const string& path1, const string& path2)
 {
-	if (rename(path1.c_str(), path2.c_str())!=0) {
+	if (rename(path1.c_str(), path2.c_str()) != 0) {
 		throw error() << "Failed rename of " << path1 << " to " << path2;
 	}
 }
@@ -297,13 +297,13 @@ string file_randomize(const string& path, int n) throw ()
 
 	size_t pos = path.rfind('.');
 
-	if (pos == string::npos) 
+	if (pos == string::npos)
 		os << path << ".";
 	else
-		os << string(path, 0, pos+1);
-	
+		os << string(path, 0, pos + 1);
+
 	os << n << ends;
-	
+
 	return os.str();
 }
 
@@ -325,7 +325,7 @@ string file_dir(const string& path) throw ()
 	if (pos == string::npos) {
 		return "";
 	} else {
-		return string(path, 0, pos+1);
+		return string(path, 0, pos + 1);
 	}
 }
 
@@ -338,7 +338,7 @@ string file_name(const string& path) throw ()
 	if (pos == string::npos) {
 		return path;
 	} else {
-		return string(path, pos+1);
+		return string(path, pos + 1);
 	}
 }
 
@@ -358,7 +358,7 @@ string file_basepath(const string& path) throw ()
  * Get the basename (name without extension) from a path.
  */
 string file_basename(const string& path) throw ()
-{ 
+{
 	string name = file_name(path);
 	size_t dot = name.rfind('.');
 	if (dot == string::npos)
@@ -371,15 +371,15 @@ string file_basename(const string& path) throw ()
  * Get the extension from a path.
  */
 string file_ext(const string& path) throw ()
-{ 
+{
 	string name = file_name(path);
 	size_t dot = name.rfind('.');
 	if (dot == string::npos)
 		return "";
 	else
 		return string(name, dot);
-} 
- 
+}
+
 /**
  * Compare two path.
  */
@@ -394,14 +394,14 @@ int file_compare(const string& path1, const string& path2) throw ()
 string file_adjust(const string& path) throw ()
 {
 	string r;
-	for(unsigned i=0;i<path.length();++i) {
-		if (path[i]=='\\' || path[i]=='/') {
-			if (i+1<path.length())
+	for (unsigned i = 0; i < path.length(); ++i) {
+		if (path[i] == '\\' || path[i] == '/') {
+			if (i + 1 < path.length())
 				r.insert(r.length(), 1, '/');
 		} else {
 			r.insert(r.length(), 1, path[i]);
 		}
-		
+
 	}
 	return r;
 }
@@ -422,7 +422,7 @@ void file_mktree(const std::string& path)
 
 		struct stat s;
 		if (stat(dir.c_str(), &s) != 0) {
-			if (errno!=ENOENT)
+			if (errno != ENOENT)
 				throw error() << "Failed stat dir " << dir;
 #if HAVE_FUNC_MKDIR_ONEARG
 			if (mkdir(dir.c_str()) != 0)
@@ -436,5 +436,4 @@ void file_mktree(const std::string& path)
 		}
 	}
 }
-
 

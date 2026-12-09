@@ -11,7 +11,7 @@
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details. 
+ * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
@@ -76,8 +76,8 @@ void zip_entry::test() const
 
 static bool got(unsigned char* c0_data, unsigned c0_size, unsigned c0_met, unsigned char* c1_data, unsigned c1_size, unsigned c1_met, bool substitute_if_equal, bool standard, bool store)
 {
-	bool c0_acceptable = c0_data!=0;
-	bool c1_acceptable = c1_data!=0;
+	bool c0_acceptable = c0_data != 0;
+	bool c1_acceptable = c1_data != 0;
 
 	if (standard) {
 		c0_acceptable = c0_acceptable && (c0_met <= ZIP_METHOD_DEFLATE);
@@ -185,7 +185,7 @@ bool zip_entry::shrink(bool standard, shrink_t level)
 				lzma_dictsize = 1 << 24;
 				lzma_fastbytes = 64;
 				break;
-			default:
+			default :
 				assert(0);
 			}
 
@@ -232,7 +232,7 @@ bool zip_entry::shrink(bool standard, shrink_t level)
 				bzip2_level = 9;
 				bzip2_workfactor = 120;
 				break;
-			default:
+			default :
 				assert(0);
 			}
 
@@ -267,7 +267,7 @@ bool zip_entry::shrink(bool standard, shrink_t level)
 		if (level.level == shrink_insane && (standard || uncompressed_size_get() <= RETRY_FOR_SMALL_FILES)) {
 			ZopfliOptions opt_zopfli;
 			size_t size;
-		
+
 			ZopfliInitOptions(&opt_zopfli);
 			opt_zopfli.numiterations = level.iter > 5 ? level.iter : 5;
 
@@ -280,7 +280,7 @@ bool zip_entry::shrink(bool standard, shrink_t level)
 			size = c1_size;
 			ZopfliCompress(&opt_zopfli, ZOPFLI_FORMAT_DEFLATE, uncompressed_data, uncompressed_size_get(), &c1_data, &size);
 			c1_size = size;
-			
+
 			if (got(c0_data, c0_size, c0_met, c1_data, c1_size, c1_met, false, standard, false)) {
 				data_free(c0_data);
 				c0_data = c1_data;
@@ -306,7 +306,7 @@ bool zip_entry::shrink(bool standard, shrink_t level)
 				sz_passes = level.iter > 15 ? level.iter : 15;
 				sz_fastbytes = 255;
 				break;
-			default:
+			default :
 				assert(0);
 			}
 
@@ -351,7 +351,7 @@ bool zip_entry::shrink(bool standard, shrink_t level)
 				// assume that zopfli is better, but does a fast try to cover some corner cases
 				compression_level = 12;
 				break;
-			default:
+			default :
 				assert(0);
 			}
 
@@ -435,7 +435,7 @@ void zip::test() const
 {
 	assert(flag.read);
 
-	for(const_iterator i = begin();i!=end();++i)
+	for (const_iterator i = begin(); i != end(); ++i)
 		i->test();
 }
 
@@ -450,7 +450,7 @@ void zip::shrink(bool standard, shrink_t level)
 	zipfile_comment = 0;
 	info.zipfile_comment_length = 0;
 
-	for(iterator i=begin();i!=end();++i)
+	for (iterator i = begin(); i != end(); ++i)
 		if (i->shrink(standard, level))
 			flag.modify = true;
 }

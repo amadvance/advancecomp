@@ -11,7 +11,7 @@
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details. 
+ * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
@@ -49,7 +49,7 @@ void sncpyc(char* dst, size_t len, char src);
 void sncpyn(char* dst, size_t len, const char* src, size_t src_len);
 void sncat(char* dst, size_t len, const char* src);
 void sncatc(char* dst, size_t len, char src);
-void sncatf(char* str, size_t count, const char *fmt, ...) __attribute__((format(printf, 3, 4)));
+void sncatf(char* str, size_t count, const char* fmt, ...) __attribute__((format(printf, 3, 4)));
 const char* stoken(char* c, int* p, char* s, const char* sep, const char* ignore);
 void sskip(int* p, const char* s, const char* sep);
 adv_bool sglob(const char* s, const char* glob);

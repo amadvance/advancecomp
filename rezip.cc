@@ -11,7 +11,7 @@
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details. 
+ * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
@@ -81,7 +81,7 @@ void rezip_all(int argc, char* argv[], bool quiet, bool standard, shrink_t level
 	unsigned long long total_0 = 0;
 	unsigned long long total_1 = 0;
 
-	for(int i=0;i<argc;++i)
+	for (int i = 0; i < argc; ++i)
 		rezip_single(argv[i], total_0, total_1, quiet, standard, level, keep_file_time);
 
 	if (!quiet) {
@@ -125,7 +125,7 @@ Archive:  /mnt/bag/home/am/data/src/advscan/prova.zip
 		unsigned long long uncompressed_size = 0;
 
 		if (crc) {
-			for(zip::iterator i=z.begin();i!=z.end();++i) {
+			for (zip::iterator i = z.begin(); i != z.end(); ++i) {
 				cout << hex << setw(8) << setfill('0') << i->crc_get();
 				cout << " ";
 				cout << dec << setw(0) << setfill(' ') << i->compressed_size_get();
@@ -134,116 +134,116 @@ Archive:  /mnt/bag/home/am/data/src/advscan/prova.zip
 
 		} else {
 
-		cout << "Archive:  " << file << endl;
-		cout << "  Length   Method    Size  Ratio   Date   Time   CRC-32    Name" << endl;
-		cout << " --------  ------  ------- -----   ----   ----   ------    ----" << endl;
+			cout << "Archive:  " << file << endl;
+			cout << "  Length   Method    Size  Ratio   Date   Time   CRC-32    Name" << endl;
+			cout << " --------  ------  ------- -----   ----   ----   ------    ----" << endl;
 
-		for(zip::iterator i=z.begin();i!=z.end();++i) {
+			for (zip::iterator i = z.begin(); i != z.end(); ++i) {
 
-			// not optimal code for g++ 2.95.3
-			cout.setf(ios::right, ios::adjustfield);
+				// not optimal code for g++ 2.95.3
+				cout.setf(ios::right, ios::adjustfield);
 
-			cout << dec << setw(9) << setfill(' ') << i->uncompressed_size_get();
+				cout << dec << setw(9) << setfill(' ') << i->uncompressed_size_get();
 
-			cout << "  ";
+				cout << "  ";
 
-			string m;
+				string m;
 
-			switch (i->method_get()) {
-			case zip_entry::store : m = "Stored"; break;
-			case zip_entry::shrunk : m = "Shrunk"; break;
-			case zip_entry::reduce1 : m = "Reduce1"; break;
-			case zip_entry::reduce2 : m = "Reduce2"; break;
-			case zip_entry::reduce3 : m = "Reduce3"; break;
-			case zip_entry::reduce4 : m = "Reduce4"; break;
-			case zip_entry::implode_4kdict_2tree : m = "Impl:42"; break;
-			case zip_entry::implode_8kdict_2tree : m = "Impl:82"; break;
-			case zip_entry::implode_4kdict_3tree : m = "Impl:43"; break;
-			case zip_entry::implode_8kdict_3tree : m = "Impl:83"; break;
-			case zip_entry::deflate0 : m = "Defl:S"; break;
-			case zip_entry::deflate1 : m = "Defl:S"; break;
-			case zip_entry::deflate2 : m = "Defl:S"; break;
-			case zip_entry::deflate3 : m = "Defl:F"; break;
-			case zip_entry::deflate4 : m = "Defl:F"; break;
-			case zip_entry::deflate5 : m = "Defl:F"; break;
-			case zip_entry::deflate6 : m = "Defl:N"; break;
-			case zip_entry::deflate7 : m = "Defl:N"; break;
-			case zip_entry::deflate8 : m = "Defl:N"; break;
-			case zip_entry::deflate9 : m = "Defl:X"; break;
-			case zip_entry::bzip2 : m = "Bzip2"; break;
-			case zip_entry::lzma : m = "LZMA"; break;
-			default: m = "Unknown"; break;
+				switch (i->method_get()) {
+				case zip_entry::store : m = "Stored"; break;
+				case zip_entry::shrunk : m = "Shrunk"; break;
+				case zip_entry::reduce1 : m = "Reduce1"; break;
+				case zip_entry::reduce2 : m = "Reduce2"; break;
+				case zip_entry::reduce3 : m = "Reduce3"; break;
+				case zip_entry::reduce4 : m = "Reduce4"; break;
+				case zip_entry::implode_4kdict_2tree : m = "Impl:42"; break;
+				case zip_entry::implode_8kdict_2tree : m = "Impl:82"; break;
+				case zip_entry::implode_4kdict_3tree : m = "Impl:43"; break;
+				case zip_entry::implode_8kdict_3tree : m = "Impl:83"; break;
+				case zip_entry::deflate0 : m = "Defl:S"; break;
+				case zip_entry::deflate1 : m = "Defl:S"; break;
+				case zip_entry::deflate2 : m = "Defl:S"; break;
+				case zip_entry::deflate3 : m = "Defl:F"; break;
+				case zip_entry::deflate4 : m = "Defl:F"; break;
+				case zip_entry::deflate5 : m = "Defl:F"; break;
+				case zip_entry::deflate6 : m = "Defl:N"; break;
+				case zip_entry::deflate7 : m = "Defl:N"; break;
+				case zip_entry::deflate8 : m = "Defl:N"; break;
+				case zip_entry::deflate9 : m = "Defl:X"; break;
+				case zip_entry::bzip2 : m = "Bzip2"; break;
+				case zip_entry::lzma : m = "LZMA"; break;
+				default : m = "Unknown"; break;
+				}
+
+				cout.setf(ios::left, ios::adjustfield);
+
+				// not optimal code for g++ 2.95.3
+				cout << setw(7) << m.c_str();
+
+				cout.setf(ios::right, ios::adjustfield);
+
+				cout << setw(8) << i->compressed_size_get();
+
+				cout << " ";
+
+				if (i->uncompressed_size_get()) {
+					unsigned perc = (i->uncompressed_size_get() - i->compressed_size_get()) * 100LL / i->uncompressed_size_get();
+					cout << setw(3) << perc;
+				} else {
+					cout << "  0";
+				}
+
+				cout << "%  ";
+
+				time_t t = i->time_get();
+				struct tm* tm = localtime(&t);
+
+				cout << setw(2) << setfill('0') << tm->tm_mon + 1;
+				cout << "-";
+				cout << setw(2) << setfill('0') << tm->tm_mday;
+				cout << "-";
+				cout << setw(2) << setfill('0') << (tm->tm_year % 100);
+
+				cout << " ";
+
+				cout << setw(2) << setfill('0') << tm->tm_hour;
+				cout << ":";
+				cout << setw(2) << setfill('0') << tm->tm_min;
+
+				cout << "  ";
+
+				cout << hex << setw(8) << setfill('0') << i->crc_get();
+
+				cout << "  ";
+
+				cout << i->name_get();
+
+				cout << endl;
+
+				uncompressed_size += i->uncompressed_size_get();
+				compressed_size += i->compressed_size_get();
 			}
 
-			cout.setf(ios::left, ios::adjustfield);
+			cout << " --------          -------  ---                            -------" << endl;
 
-			// not optimal code for g++ 2.95.3
-			cout << setw(7) << m.c_str();
+			cout << dec << setw(9) << setfill(' ') << uncompressed_size;
 
-			cout.setf(ios::right, ios::adjustfield);
+			cout << "        ";
 
-			cout << setw(8) << i->compressed_size_get();
+			cout << dec << setw(9) << setfill(' ') << compressed_size;
 
 			cout << " ";
 
-			if (i->uncompressed_size_get()) {
-				unsigned perc = (i->uncompressed_size_get() - i->compressed_size_get()) * 100LL / i->uncompressed_size_get();
+			if (uncompressed_size) {
+				unsigned perc = (uncompressed_size - compressed_size) * 100LL / uncompressed_size;
 				cout << setw(3) << perc;
 			} else {
 				cout << "  0";
 			}
 
-			cout << "%  ";
+			cout << "%                            ";
 
-			time_t t = i->time_get();
-			struct tm* tm = localtime(&t);
-
-			cout << setw(2) << setfill('0') << tm->tm_mon + 1;
-			cout << "-";
-			cout << setw(2) << setfill('0') << tm->tm_mday;
-			cout << "-";
-			cout << setw(2) << setfill('0') << (tm->tm_year % 100);
-
-			cout << " ";
-
-			cout << setw(2) << setfill('0') << tm->tm_hour;
-			cout << ":";
-			cout << setw(2) << setfill('0') << tm->tm_min;
-
-			cout << "  ";
-
-			cout << hex << setw(8) << setfill('0') << i->crc_get();
-
-			cout << "  ";
-
-			cout << i->name_get();
-
-			cout << endl;
-
-			uncompressed_size += i->uncompressed_size_get();
-			compressed_size += i->compressed_size_get();
-		}
-
-		cout << " --------          -------  ---                            -------" << endl;
-
-		cout << dec << setw(9) << setfill(' ') << uncompressed_size;
-
-		cout << "        ";
-
-		cout << dec << setw(9) << setfill(' ') << compressed_size;
-
-		cout << " ";
-
-		if (uncompressed_size) {
-			unsigned perc = (uncompressed_size - compressed_size) * 100LL / uncompressed_size;
-			cout << setw(3) << perc;
-		} else {
-			cout << "  0";
-		}
-
-		cout << "%                            ";
-
-		cout << z.size() << " files" << endl;
+			cout << z.size() << " files" << endl;
 
 		}
 
@@ -257,7 +257,7 @@ Archive:  /mnt/bag/home/am/data/src/advscan/prova.zip
 void list_all(int argc, char* argv[], bool crc)
 {
 	string file(argv[0]);
-	for(int i=0;i<argc;++i) {
+	for (int i = 0; i < argc; ++i) {
 		list_single(argv[i], crc);
 	}
 }
@@ -285,7 +285,7 @@ void test_single(const string& file, bool quiet)
 
 void test_all(int argc, char* argv[], bool quiet)
 {
-	for(int i=0;i<argc;++i)
+	for (int i = 0; i < argc; ++i)
 		test_single(argv[i], quiet);
 }
 
@@ -301,7 +301,7 @@ void extract_all(int argc, char* argv[], bool quiet)
 	z.open();
 	z.load();
 
-	for(zip::iterator i=z.begin();i!=z.end();++i) {
+	for (zip::iterator i = z.begin(); i != z.end(); ++i) {
 		unsigned char* data = (unsigned char*)operator new(i->uncompressed_size_get());
 
 		try {
@@ -310,7 +310,7 @@ void extract_all(int argc, char* argv[], bool quiet)
 			string file = i->name_get();
 
 			// if end with / it's a directory
-			if (file.length() && file[file.length()-1]!='/') {
+			if (file.length() && file[file.length() - 1] != '/') {
 
 				if (!quiet)
 					cout << file << endl;
@@ -322,7 +322,7 @@ void extract_all(int argc, char* argv[], bool quiet)
 					throw error() << "Failed open for writing file " << file;
 
 				try {
-					if (fwrite(data, i->uncompressed_size_get(), 1, f)!=1)
+					if (fwrite(data, i->uncompressed_size_get(), 1, f) != 1)
 						throw error() << "Failed write file " << file;
 				} catch (...) {
 					fclose(f);
@@ -354,7 +354,7 @@ void add_single(zip& z, const string& local, const string& common, bool quiet, b
 	if (name == "." || name == "..")
 		return;
 
-	if (stat(file.c_str(), &st)!=0)
+	if (stat(file.c_str(), &st) != 0)
 		throw error() << "Failed stat file " << file;
 
 	if (S_ISDIR(st.st_mode)) {
@@ -383,7 +383,7 @@ void add_single(zip& z, const string& local, const string& common, bool quiet, b
 				throw error() << "Failed open for reading file " << file;
 
 			if (st.st_size != 0)
-				if (fread(data, st.st_size, 1, f)!=1)
+				if (fread(data, st.st_size, 1, f) != 1)
 					throw error() << "Failed read file " << file;
 
 			fclose(f);
@@ -412,7 +412,7 @@ void add_all(int argc, char* argv[], bool quiet, bool standard, shrink_t level)
 
 	z.create();
 
-	for(int i=1;i<argc;++i) {
+	for (int i = 1; i < argc; ++i) {
 		string file = argv[i];
 
 		string local = file_dir(file);
@@ -427,29 +427,29 @@ void add_all(int argc, char* argv[], bool quiet, bool standard, shrink_t level)
 
 #if HAVE_GETOPT_LONG
 struct option long_options[] = {
-	{"add", 0, 0, 'a'},
-	{"extract", 0, 0, 'x'},
-	{"recompress", 0, 0, 'z'},
-	{"test", 0, 0, 't'},
-	{"list", 0, 0, 'l'},
-	{"list-crc", 0, 0, 'L'},
+	{ "add", 0, 0, 'a' },
+	{ "extract", 0, 0, 'x' },
+	{ "recompress", 0, 0, 'z' },
+	{ "test", 0, 0, 't' },
+	{ "list", 0, 0, 'l' },
+	{ "list-crc", 0, 0, 'L' },
 
-	{"not-zip", 0, 0, 'N'},
-	{"pedantic", 0, 0, 'p'},
-	{"keep-file-time", 0, 0, 'k'},
+	{ "not-zip", 0, 0, 'N' },
+	{ "pedantic", 0, 0, 'p' },
+	{ "keep-file-time", 0, 0, 'k' },
 
-	{"shrink-store", 0, 0, '0'},
-	{"shrink-fast", 0, 0, '1'},
-	{"shrink-normal", 0, 0, '2'},
-	{"shrink-extra", 0, 0, '3'},
-	{"shrink-insane", 0, 0, '4'},
-	{"iter", 1, 0, 'i'},
+	{ "shrink-store", 0, 0, '0' },
+	{ "shrink-fast", 0, 0, '1' },
+	{ "shrink-normal", 0, 0, '2' },
+	{ "shrink-extra", 0, 0, '3' },
+	{ "shrink-insane", 0, 0, '4' },
+	{ "iter", 1, 0, 'i' },
 
-	{"verbose", 0, 0, 'v'},
-	{"quiet", 0, 0, 'q'},
-	{"help", 0, 0, 'h'},
-	{"version", 0, 0, 'V'},
-	{0, 0, 0, 0}
+	{ "verbose", 0, 0, 'v' },
+	{ "quiet", 0, 0, 'q' },
+	{ "help", 0, 0, 'h' },
+	{ "version", 0, 0, 'V' },
+	{ 0, 0, 0, 0 }
 };
 #endif
 
@@ -515,7 +515,7 @@ void process(int argc, char* argv[])
 #else
 		getopt(argc, argv, OPTIONS))
 #endif
-	!= EOF) {
+		!= EOF) {
 		switch (c) {
 		case 'a' :
 			if (cmd != cmd_unset)
@@ -546,7 +546,7 @@ void process(int argc, char* argv[])
 			crc = true;
 			if (cmd != cmd_unset)
 				throw error() << "Too many commands";
-				cmd = cmd_list;
+			cmd = cmd_list;
 			break;
 		case 'N' :
 			notzip = true;
@@ -572,7 +572,7 @@ void process(int argc, char* argv[])
 		case '4' :
 			level.level = shrink_insane;
 			break;
-		case 'i':
+		case 'i' :
 			level.iter = atoi(optarg);
 			break;
 		case 'q' :
@@ -584,13 +584,13 @@ void process(int argc, char* argv[])
 		case 'V' :
 			version();
 			return;
-		default: {
+		default : {
 			// not optimal code for g++ 2.95.3
 			string opt;
 			opt = (char)optopt;
 			throw error() << "Unknown option `" << opt << "'";
-			}
-		} 
+		}
+		}
 	}
 
 	if (pedantic)

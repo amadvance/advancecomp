@@ -11,7 +11,7 @@
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details. 
+ * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
@@ -50,9 +50,9 @@ static unsigned compare_line_def(unsigned width, unsigned height, const unsigned
 	unsigned i, j;
 	unsigned count = 0;
 
-	for(i=0;i<height;++i) {
+	for (i = 0; i < height; ++i) {
 		/* standard C implementation */
-		for(j=0;j<width;++j) {
+		for (j = 0; j < width; ++j) {
 			if (p0[0] == p1[0])
 				++count;
 			++p0;
@@ -73,7 +73,7 @@ static unsigned compare_line_sse2(unsigned width, unsigned height, const unsigne
 	unsigned count = 0;
 	const __m128i zero = _mm_setzero_si128();
 
-	for(i=0;i<height;++i) {
+	for (i = 0; i < height; ++i) {
 		unsigned j = 0;
 		__m128i acc64 = zero;
 
@@ -85,7 +85,7 @@ static unsigned compare_line_sse2(unsigned width, unsigned height, const unsigne
 			if (run > 255)
 				run = 255;
 
-			for(;run;--run) {
+			for (; run; --run) {
 				__m128i a = _mm_loadu_si128((const __m128i*)(p0 + j));
 				__m128i b = _mm_loadu_si128((const __m128i*)(p1 + j));
 				/* equal bytes are 0xFF (-1), so subtracting increments the lane */
@@ -99,7 +99,7 @@ static unsigned compare_line_sse2(unsigned width, unsigned height, const unsigne
 
 		count += _mm_cvtsi128_si32(acc64) + _mm_cvtsi128_si32(_mm_unpackhi_epi64(acc64, acc64));
 
-		for(;j<width;++j) {
+		for (; j < width; ++j) {
 			if (p0[j] == p1[j])
 				++count;
 		}
@@ -118,7 +118,7 @@ static unsigned compare_line_neon(unsigned width, unsigned height, const unsigne
 	unsigned i;
 	unsigned count = 0;
 
-	for(i=0;i<height;++i) {
+	for (i = 0; i < height; ++i) {
 		unsigned j = 0;
 		uint64x2_t acc64 = vdupq_n_u64(0);
 
@@ -130,7 +130,7 @@ static unsigned compare_line_neon(unsigned width, unsigned height, const unsigne
 			if (run > 255)
 				run = 255;
 
-			for(;run;--run) {
+			for (; run; --run) {
 				uint8x16_t a = vld1q_u8(p0 + j);
 				uint8x16_t b = vld1q_u8(p1 + j);
 				/* equal bytes are 0xFF (-1), so subtracting increments the lane */
@@ -144,7 +144,7 @@ static unsigned compare_line_neon(unsigned width, unsigned height, const unsigne
 
 		count += (unsigned)(vgetq_lane_u64(acc64, 0) + vgetq_lane_u64(acc64, 1));
 
-		for(;j<width;++j) {
+		for (; j < width; ++j) {
 			if (p0[j] == p1[j])
 				++count;
 		}
@@ -223,9 +223,9 @@ static void compare(adv_scroll* scroll, int* x, int* y, unsigned width, unsigned
 
 	total = width * height;
 
-	for(i=-scroll->range_dx;i<=scroll->range_dx;++i) {
-		for(j=-scroll->range_dy;j<=scroll->range_dy;++j) {
-			if ((j || i) && (abs(i)+abs(j)<=scroll->range_limit)) {
+	for (i = -scroll->range_dx; i <= scroll->range_dx; ++i) {
+		for (j = -scroll->range_dy; j <= scroll->range_dy; ++j) {
+			if ((j || i) && (abs(i) + abs(j) <= scroll->range_limit)) {
 				unsigned count;
 
 				count = compare_shift(i, j, width, height, p0, p1, pixel, line);
@@ -274,8 +274,8 @@ void scroll_analyze(adv_scroll* scroll, unsigned pix_width, unsigned pix_height,
 	scanline = pix_width * pix_pixel;
 	ptr = data_alloc(pix_height * scanline);
 
-	for(i=0;i<pix_height;++i) {
-		memcpy(ptr + i*scanline, pix_ptr + i*pix_scanline, scanline);
+	for (i = 0; i < pix_height; ++i) {
+		memcpy(ptr + i * scanline, pix_ptr + i * pix_scanline, scanline);
 	}
 
 	data_free(scroll->pre_ptr);
@@ -302,7 +302,7 @@ static void postprocessing(adv_scroll_info* info)
 	int max_y = 0;
 	unsigned i;
 
-	for(i=0;i<info->mac;++i) {
+	for (i = 0; i < info->mac; ++i) {
 		px += info->map[i].x;
 		py += info->map[i].y;
 		if (px < min_x)
@@ -347,8 +347,8 @@ void scroll_last_get(adv_scroll* scroll, int* x, int* y)
 		*x = 0;
 		*y = 0;
 	} else {
-		*x = scroll->info->map[scroll->info->mac-1].x;
-		*y = scroll->info->map[scroll->info->mac-1].y;
+		*x = scroll->info->map[scroll->info->mac - 1].x;
+		*y = scroll->info->map[scroll->info->mac - 1].y;
 	}
 }
 

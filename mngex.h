@@ -11,7 +11,7 @@
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details. 
+ * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
@@ -32,34 +32,34 @@ typedef enum adv_mng_type_enum {
 typedef struct adv_mng_write_struct {
 	adv_bool first; /**< First image flag. */
 
-	unsigned width; /**< Frame size in pixel. */
+	unsigned width;  /**< Frame size in pixel. */
 	unsigned height; /**< Frame size in pixel. */
-	unsigned pixel; /**< Pixel size in bytes. */
-	unsigned line; /**< Scanline size in bytes. */
+	unsigned pixel;  /**< Pixel size in bytes. */
+	unsigned line;   /**< Scanline size in bytes. */
 
-	int scroll_x; /**< Initial position of the first image in the scroll buffer. */
-	int scroll_y; /**< Initial position of the first image in the scroll buffer. */
-	unsigned scroll_width; /**< Extra scroll buffer size in pixel. */
+	int scroll_x;           /**< Initial position of the first image in the scroll buffer. */
+	int scroll_y;           /**< Initial position of the first image in the scroll buffer. */
+	unsigned scroll_width;  /**< Extra scroll buffer size in pixel. */
 	unsigned scroll_height; /**< Extra scroll buffer size in pixel. */
 
 	unsigned char* scroll_ptr; /**< Global image data. */
 
 	unsigned char* current_ptr; /**< Pointer at the current frame in the scroll buffer. */
-	int current_x; /**< Current scroll position. */
+	int current_x;              /**< Current scroll position. */
 	int current_y;
 
-	unsigned pal_size; /**< Palette size in bytes. */
-	unsigned char pal_ptr[256*3]; /**< Palette. */
+	unsigned pal_size;              /**< Palette size in bytes. */
+	unsigned char pal_ptr[256 * 3]; /**< Palette. */
 
 	unsigned tick; /**< Last tick used. */
 
 	adv_mng_type type; /**< Type of the MNG stream. */
-	shrink_t level; /**< Compression level of the MNG stream. */
+	shrink_t level;    /**< Compression level of the MNG stream. */
 
 	adv_bool reduce; /**< Try to reduce the images to 256 color. */
 	adv_bool expand; /**< Expand the images to 24 bit color. */
 
-	adv_bool header_written; /**< If the header was written. */
+	adv_bool header_written;    /**< If the header was written. */
 	unsigned header_simplicity; /**< Simplicity written in the header. */
 } adv_mng_write;
 

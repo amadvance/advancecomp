@@ -11,7 +11,7 @@
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details. 
+ * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
@@ -485,7 +485,7 @@ void convert_inplace(const string& path, bool keep_timestamp)
 	if (keep_timestamp) {
 		if (fstat(fzfileno(f_in), &st) != 0)
 			throw error() << "Failed stat for " << path;
-			printf("OK\n");
+		printf("OK\n");
 	}
 
 	try {
@@ -622,7 +622,7 @@ void rezip_all(int argc, char* argv[])
 	unsigned long long total_0 = 0;
 	unsigned long long total_1 = 0;
 
-	for(int i=0;i<argc;++i)
+	for (int i = 0; i < argc; ++i)
 		rezip_single(argv[i], total_0, total_1);
 
 	if (!opt_quiet) {
@@ -639,20 +639,20 @@ void rezip_all(int argc, char* argv[])
 
 #if HAVE_GETOPT_LONG
 struct option long_options[] = {
-	{"recompress", 0, 0, 'z'},
-	{"list", 0, 0, 'l'},
+	{ "recompress", 0, 0, 'z' },
+	{ "list", 0, 0, 'l' },
 
-	{"shrink-store", 0, 0, '0'},
-	{"shrink-fast", 0, 0, '1'},
-	{"shrink-normal", 0, 0, '2'},
-	{"shrink-extra", 0, 0, '3'},
-	{"shrink-insane", 0, 0, '4'},
-	{"iter", 1, 0, 'i'},
-	{"keep-timestamp", 0, 0, 'k'},
-	{"quiet", 0, 0, 'q'},
-	{"help", 0, 0, 'h'},
-	{"version", 0, 0, 'V'},
-	{0, 0, 0, 0}
+	{ "shrink-store", 0, 0, '0' },
+	{ "shrink-fast", 0, 0, '1' },
+	{ "shrink-normal", 0, 0, '2' },
+	{ "shrink-extra", 0, 0, '3' },
+	{ "shrink-insane", 0, 0, '4' },
+	{ "iter", 1, 0, 'i' },
+	{ "keep-timestamp", 0, 0, 'k' },
+	{ "quiet", 0, 0, 'q' },
+	{ "help", 0, 0, 'h' },
+	{ "version", 0, 0, 'V' },
+	{ 0, 0, 0, 0 }
 };
 #endif
 
@@ -713,7 +713,7 @@ void process(int argc, char* argv[])
 #else
 		getopt(argc, argv, OPTIONS))
 #endif
-	!= EOF) {
+		!= EOF) {
 		switch (c) {
 		case 'z' :
 			if (cmd != cmd_unset)
@@ -754,12 +754,12 @@ void process(int argc, char* argv[])
 		case 'V' :
 			version();
 			return;
-		default: {
+		default : {
 			// not optimal code for g++ 2.95.3
 			string opt;
 			opt = (char)optopt;
 			throw error() << "Unknown option `" << opt << "'";
-			}
+		}
 		}
 	}
 

@@ -11,7 +11,7 @@
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details. 
+ * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
@@ -41,7 +41,7 @@ using namespace std;
  */
 bool zip::pedantic = false;
 
-bool ecd_compare_sig(const unsigned char *buffer)
+bool ecd_compare_sig(const unsigned char* buffer)
 {
 	static char ecdsig[] = { 'P', 'K', 0x05, 0x06 };
 	return memcmp(buffer, ecdsig, 4) == 0;
@@ -52,10 +52,10 @@ bool ecd_compare_sig(const unsigned char *buffer)
  * \param offset Resulting offset of cent dir start in buffer.
  * \reutn If the end-of-central-dir is found.
  */
-bool ecd_find_sig (const unsigned char *buffer, unsigned buflen, unsigned& offset)
+bool ecd_find_sig(const unsigned char* buffer, unsigned buflen, unsigned& offset)
 {
-	for (int i=buflen-22; i>=0; i--) {
-		if (ecd_compare_sig(buffer+i)) {
+	for (int i = buflen - 22; i >= 0; i--) {
+		if (ecd_compare_sig(buffer + i)) {
 			offset = i;
 			return true;
 		}
@@ -78,7 +78,7 @@ bool cent_read(FILE* f, unsigned length, unsigned char*& data, unsigned& size)
 		buf_length = length;
 	} else {
 		// align the read
-		buf_length = length - ((length - ECD_READ_BUFFER_SIZE) & ~(ECD_READ_BUFFER_SIZE-1));
+		buf_length = length - ((length - ECD_READ_BUFFER_SIZE) & ~(ECD_READ_BUFFER_SIZE - 1));
 	}
 
 	while (true) {
@@ -154,13 +154,13 @@ void time2zip(time_t tod, unsigned& date, unsigned& time)
 {
 	struct tm* tm = gmtime(&tod);
 	assert(tm);
-	unsigned day = tm->tm_mday; // 1-31
-	unsigned mon = tm->tm_mon + 1; // 1-12
+	unsigned day = tm->tm_mday;       // 1-31
+	unsigned mon = tm->tm_mon + 1;    // 1-12
 	unsigned year = tm->tm_year - 80; // since 1980
 	date = (day & 0x1F) | ((mon & 0xF) << 5) | ((year & 0x7F) << 9);
 	unsigned sec = tm->tm_sec / 2; // 0-29, double to get real seconds
-	unsigned min = tm->tm_min; // 0-59
-	unsigned hour = tm->tm_hour; // 0-23
+	unsigned min = tm->tm_min;     // 0-59
+	unsigned hour = tm->tm_hour;   // 0-23
 	time = (sec & 0x1F) | ((min & 0x3F) << 5) | ((hour & 0x1F) << 11);
 }
 
@@ -171,12 +171,12 @@ time_t zip2time(unsigned date, unsigned time)
 	// reset all entry
 	memset(&tm, 0, sizeof(tm));
 	// set know entry
-	tm.tm_mday = date & 0x1F; // 1-31
-	tm.tm_mon = ((date >> 5) & 0xF) - 1; // 0-11
+	tm.tm_mday = date & 0x1F;               // 1-31
+	tm.tm_mon = ((date >> 5) & 0xF) - 1;    // 0-11
 	tm.tm_year = ((date >> 9) & 0x7f) + 80; // since 1900
-	tm.tm_sec = (time & 0x1F) * 2; // 0-59
-	tm.tm_min = (time >> 5) & 0x3F; // 0-59
-	tm.tm_hour = (time >> 11) & 0x1F; // 0-23
+	tm.tm_sec = (time & 0x1F) * 2;          // 0-59
+	tm.tm_min = (time >> 5) & 0x3F;         // 0-59
+	tm.tm_hour = (time >> 11) & 0x1F;       // 0-23
 	return mktime(&tm);
 }
 
@@ -225,46 +225,46 @@ zip_entry::~zip_entry()
 zip_entry::method_t zip_entry::method_get() const
 {
 	switch (info.compression_method) {
-		case ZIP_METHOD_STORE :
-			return store;
-		case ZIP_METHOD_SHRUNK :
-			return shrunk;
-		case ZIP_METHOD_REDUCE1 :
-			return reduce1;
-		case ZIP_METHOD_REDUCE2 :
-			return reduce2;
-		case ZIP_METHOD_REDUCE3 :
-			return reduce3;
-		case ZIP_METHOD_REDUCE4 :
-			return reduce4;
-		case ZIP_METHOD_IMPLODE :
-			switch (info.general_purpose_bit_flag & ZIP_GEN_FLAGS_IMPLODE_MASK) {
-				case ZIP_GEN_FLAGS_IMPLODE_4KD2T :
-					return implode_4kdict_2tree;
-				case ZIP_GEN_FLAGS_IMPLODE_8KD2T :
-					return implode_8kdict_2tree;
-				case ZIP_GEN_FLAGS_IMPLODE_4KD3T :
-					return implode_4kdict_3tree;
-				case ZIP_GEN_FLAGS_IMPLODE_8KD3T :
-					return implode_8kdict_3tree;
-			}
-			return unknown;
-		case ZIP_METHOD_DEFLATE :
-			switch (info.general_purpose_bit_flag & ZIP_GEN_FLAGS_DEFLATE_MASK) {
-				case ZIP_GEN_FLAGS_DEFLATE_NORMAL :
-					return deflate6;
-				case ZIP_GEN_FLAGS_DEFLATE_MAXIMUM :
-					return deflate9;
-				case ZIP_GEN_FLAGS_DEFLATE_FAST :
-					return deflate3;
-				case ZIP_GEN_FLAGS_DEFLATE_SUPERFAST :
-					return deflate1;
-			}
-			return unknown;
-		case ZIP_METHOD_BZIP2 :
-			return bzip2;
-		case ZIP_METHOD_LZMA :
-			return lzma;
+	case ZIP_METHOD_STORE :
+		return store;
+	case ZIP_METHOD_SHRUNK :
+		return shrunk;
+	case ZIP_METHOD_REDUCE1 :
+		return reduce1;
+	case ZIP_METHOD_REDUCE2 :
+		return reduce2;
+	case ZIP_METHOD_REDUCE3 :
+		return reduce3;
+	case ZIP_METHOD_REDUCE4 :
+		return reduce4;
+	case ZIP_METHOD_IMPLODE :
+		switch (info.general_purpose_bit_flag & ZIP_GEN_FLAGS_IMPLODE_MASK) {
+		case ZIP_GEN_FLAGS_IMPLODE_4KD2T :
+			return implode_4kdict_2tree;
+		case ZIP_GEN_FLAGS_IMPLODE_8KD2T :
+			return implode_8kdict_2tree;
+		case ZIP_GEN_FLAGS_IMPLODE_4KD3T :
+			return implode_4kdict_3tree;
+		case ZIP_GEN_FLAGS_IMPLODE_8KD3T :
+			return implode_8kdict_3tree;
+		}
+		return unknown;
+	case ZIP_METHOD_DEFLATE :
+		switch (info.general_purpose_bit_flag & ZIP_GEN_FLAGS_DEFLATE_MASK) {
+		case ZIP_GEN_FLAGS_DEFLATE_NORMAL :
+			return deflate6;
+		case ZIP_GEN_FLAGS_DEFLATE_MAXIMUM :
+			return deflate9;
+		case ZIP_GEN_FLAGS_DEFLATE_FAST :
+			return deflate3;
+		case ZIP_GEN_FLAGS_DEFLATE_SUPERFAST :
+			return deflate1;
+		}
+		return unknown;
+	case ZIP_METHOD_BZIP2 :
+		return bzip2;
+	case ZIP_METHOD_LZMA :
+		return lzma;
 	}
 
 	return unknown;
@@ -292,7 +292,7 @@ void zip_entry::compressed_seek(FILE* f) const
 
 	// use the local extra_field_length. It may be different than the
 	// central directory version in some zips.
-	unsigned local_extra_field_length = le_uint16_read(buf+ZIP_LO_extra_field_length);
+	unsigned local_extra_field_length = le_uint16_read(buf + ZIP_LO_extra_field_length);
 
 	// seek to data
 	if (fseek(f, info.filename_length + local_extra_field_length, SEEK_CUR) != 0) {
@@ -354,73 +354,73 @@ void zip_entry::set(method_t method, const string& Aname, const unsigned char* c
 	info.external_file_attrib = 0;
 
 	switch (method) {
-		case store :
-			if (size != compsize) {
-				throw error_invalid() << "Zip entry size mismatch";
-			}
-			info.compression_method = ZIP_METHOD_STORE;
-			info.version_needed_to_extract = 10; // Version 1.0
+	case store :
+		if (size != compsize) {
+			throw error_invalid() << "Zip entry size mismatch";
+		}
+		info.compression_method = ZIP_METHOD_STORE;
+		info.version_needed_to_extract = 10; // Version 1.0
 		break;
-		case shrunk :
-			info.compression_method = ZIP_METHOD_SHRUNK;
+	case shrunk :
+		info.compression_method = ZIP_METHOD_SHRUNK;
 		break;
-		case reduce1 :
-			info.compression_method = ZIP_METHOD_REDUCE1;
+	case reduce1 :
+		info.compression_method = ZIP_METHOD_REDUCE1;
 		break;
-		case reduce2 :
-			info.compression_method = ZIP_METHOD_REDUCE2;
+	case reduce2 :
+		info.compression_method = ZIP_METHOD_REDUCE2;
 		break;
-		case reduce3 :
-			info.compression_method = ZIP_METHOD_REDUCE3;
+	case reduce3 :
+		info.compression_method = ZIP_METHOD_REDUCE3;
 		break;
-		case reduce4 :
-			info.compression_method = ZIP_METHOD_REDUCE4;
+	case reduce4 :
+		info.compression_method = ZIP_METHOD_REDUCE4;
 		break;
-		case deflate1 :
-		case deflate2 :
-			info.compression_method = ZIP_METHOD_DEFLATE;
-			info.general_purpose_bit_flag |= ZIP_GEN_FLAGS_DEFLATE_SUPERFAST;
+	case deflate1 :
+	case deflate2 :
+		info.compression_method = ZIP_METHOD_DEFLATE;
+		info.general_purpose_bit_flag |= ZIP_GEN_FLAGS_DEFLATE_SUPERFAST;
 		break;
-		case deflate3 :
-		case deflate4 :
-		case deflate5 :
-			info.compression_method = ZIP_METHOD_DEFLATE;
-			info.general_purpose_bit_flag |= ZIP_GEN_FLAGS_DEFLATE_FAST;
+	case deflate3 :
+	case deflate4 :
+	case deflate5 :
+		info.compression_method = ZIP_METHOD_DEFLATE;
+		info.general_purpose_bit_flag |= ZIP_GEN_FLAGS_DEFLATE_FAST;
 		break;
-		case deflate6 :
-		case deflate7 :
-		case deflate8 :
-			info.compression_method = ZIP_METHOD_DEFLATE;
-			info.general_purpose_bit_flag |= ZIP_GEN_FLAGS_DEFLATE_NORMAL;
+	case deflate6 :
+	case deflate7 :
+	case deflate8 :
+		info.compression_method = ZIP_METHOD_DEFLATE;
+		info.general_purpose_bit_flag |= ZIP_GEN_FLAGS_DEFLATE_NORMAL;
 		break;
-		case deflate9 :
-			info.compression_method = ZIP_METHOD_DEFLATE;
-			info.general_purpose_bit_flag |= ZIP_GEN_FLAGS_DEFLATE_MAXIMUM;
+	case deflate9 :
+		info.compression_method = ZIP_METHOD_DEFLATE;
+		info.general_purpose_bit_flag |= ZIP_GEN_FLAGS_DEFLATE_MAXIMUM;
 		break;
-		case implode_4kdict_2tree :
-			info.compression_method = ZIP_METHOD_IMPLODE;
-			info.general_purpose_bit_flag |= ZIP_GEN_FLAGS_IMPLODE_4KD2T;
+	case implode_4kdict_2tree :
+		info.compression_method = ZIP_METHOD_IMPLODE;
+		info.general_purpose_bit_flag |= ZIP_GEN_FLAGS_IMPLODE_4KD2T;
 		break;
-		case implode_8kdict_2tree :
-			info.compression_method = ZIP_METHOD_IMPLODE;
-			info.general_purpose_bit_flag |= ZIP_GEN_FLAGS_IMPLODE_8KD2T;
+	case implode_8kdict_2tree :
+		info.compression_method = ZIP_METHOD_IMPLODE;
+		info.general_purpose_bit_flag |= ZIP_GEN_FLAGS_IMPLODE_8KD2T;
 		break;
-		case implode_4kdict_3tree :
-			info.compression_method = ZIP_METHOD_IMPLODE;
-			info.general_purpose_bit_flag |= ZIP_GEN_FLAGS_IMPLODE_4KD3T;
+	case implode_4kdict_3tree :
+		info.compression_method = ZIP_METHOD_IMPLODE;
+		info.general_purpose_bit_flag |= ZIP_GEN_FLAGS_IMPLODE_4KD3T;
 		break;
-		case implode_8kdict_3tree :
-			info.compression_method = ZIP_METHOD_IMPLODE;
-			info.general_purpose_bit_flag |= ZIP_GEN_FLAGS_IMPLODE_8KD3T;
+	case implode_8kdict_3tree :
+		info.compression_method = ZIP_METHOD_IMPLODE;
+		info.general_purpose_bit_flag |= ZIP_GEN_FLAGS_IMPLODE_8KD3T;
 		break;
-		case bzip2 :
-			info.compression_method = ZIP_METHOD_BZIP2;
+	case bzip2 :
+		info.compression_method = ZIP_METHOD_BZIP2;
 		break;
-		case lzma :
-			info.compression_method = ZIP_METHOD_LZMA;
+	case lzma :
+		info.compression_method = ZIP_METHOD_LZMA;
 		break;
-		default :
-			throw error_invalid() << "Compression method not supported";
+	default :
+		throw error_invalid() << "Compression method not supported";
 	}
 
 	data_free(data);
@@ -462,11 +462,11 @@ void zip_entry::check_cent(const unsigned char* buf, unsigned buf_size) const
 		throw error_invalid() << "Invalid central directory data";
 	}
 	// check signature
-	if (le_uint32_read(buf+ZIP_CO_central_file_header_signature) != ZIP_C_signature) {
+	if (le_uint32_read(buf + ZIP_CO_central_file_header_signature) != ZIP_C_signature) {
 		throw error_invalid() << "Invalid central directory signature";
 	}
 	// check filename_length > 0, can't exist a file without a name
-	if (le_uint16_read(buf+ZIP_CO_filename_length) == 0) {
+	if (le_uint16_read(buf + ZIP_CO_filename_length) == 0) {
 		throw error_invalid() << "Empty filename in central directory";
 	}
 }
@@ -474,76 +474,76 @@ void zip_entry::check_cent(const unsigned char* buf, unsigned buf_size) const
 /** Check local file header comparing with internal information. */
 void zip_entry::check_local(const unsigned char* buf) const
 {
-	if (le_uint32_read(buf+ZIP_LO_local_file_header_signature) != ZIP_L_signature) {
+	if (le_uint32_read(buf + ZIP_LO_local_file_header_signature) != ZIP_L_signature) {
 		throw error_invalid() << "Invalid signature in local header";
 	}
-	if (info.general_purpose_bit_flag != le_uint16_read(buf+ZIP_LO_general_purpose_bit_flag)) {
-		throw error_invalid() << "Invalid local purpose bit flag " << info.general_purpose_bit_flag << "/" << le_uint16_read(buf+ZIP_LO_general_purpose_bit_flag);
+	if (info.general_purpose_bit_flag != le_uint16_read(buf + ZIP_LO_general_purpose_bit_flag)) {
+		throw error_invalid() << "Invalid local purpose bit flag " << info.general_purpose_bit_flag << "/" << le_uint16_read(buf + ZIP_LO_general_purpose_bit_flag);
 	}
-	if (info.compression_method != le_uint16_read(buf+ZIP_LO_compression_method)) {
+	if (info.compression_method != le_uint16_read(buf + ZIP_LO_compression_method)) {
 		throw error_invalid() << "Invalid method on local header";
 	}
-	if ((le_uint16_read(buf+ZIP_LO_general_purpose_bit_flag) & ZIP_GEN_FLAGS_DEFLATE_ZERO) != 0) {
+	if ((le_uint16_read(buf + ZIP_LO_general_purpose_bit_flag) & ZIP_GEN_FLAGS_DEFLATE_ZERO) != 0) {
 		if (zip::pedantic) {
-			if (le_uint32_read(buf+ZIP_LO_crc32) != 0) {
-				throw error_invalid() << "Not zero crc on local header " << le_uint32_read(buf+ZIP_LO_crc32);
+			if (le_uint32_read(buf + ZIP_LO_crc32) != 0) {
+				throw error_invalid() << "Not zero crc on local header " << le_uint32_read(buf + ZIP_LO_crc32);
 			}
-			if (le_uint32_read(buf+ZIP_LO_compressed_size) != 0) {
-				throw error_invalid() << "Not zero compressed size in local header " << le_uint32_read(buf+ZIP_LO_compressed_size);
+			if (le_uint32_read(buf + ZIP_LO_compressed_size) != 0) {
+				throw error_invalid() << "Not zero compressed size in local header " << le_uint32_read(buf + ZIP_LO_compressed_size);
 			}
-			if (le_uint32_read(buf+ZIP_LO_uncompressed_size) != 0) {
-				throw error_invalid() << "Not zero uncompressed size in local header " << le_uint32_read(buf+ZIP_LO_uncompressed_size);
+			if (le_uint32_read(buf + ZIP_LO_uncompressed_size) != 0) {
+				throw error_invalid() << "Not zero uncompressed size in local header " << le_uint32_read(buf + ZIP_LO_uncompressed_size);
 			}
 		} else {
 			// allow the entries to have the correct value instead of 0
-			if (le_uint32_read(buf+ZIP_LO_crc32) != 0 && info.crc32 != le_uint32_read(buf+ZIP_LO_crc32)) {
-				throw error_invalid() << "Not zero crc on local header " << le_uint32_read(buf+ZIP_LO_crc32);
+			if (le_uint32_read(buf + ZIP_LO_crc32) != 0 && info.crc32 != le_uint32_read(buf + ZIP_LO_crc32)) {
+				throw error_invalid() << "Not zero crc on local header " << le_uint32_read(buf + ZIP_LO_crc32);
 			}
-			if (le_uint32_read(buf+ZIP_LO_compressed_size) != 0 && info.compressed_size != le_uint32_read(buf+ZIP_LO_compressed_size)) {
-				throw error_invalid() << "Not zero compressed size in local header " << le_uint32_read(buf+ZIP_LO_compressed_size);
+			if (le_uint32_read(buf + ZIP_LO_compressed_size) != 0 && info.compressed_size != le_uint32_read(buf + ZIP_LO_compressed_size)) {
+				throw error_invalid() << "Not zero compressed size in local header " << le_uint32_read(buf + ZIP_LO_compressed_size);
 			}
-			if (le_uint32_read(buf+ZIP_LO_uncompressed_size) != 0 && info.uncompressed_size != le_uint32_read(buf+ZIP_LO_uncompressed_size)) {
-				throw error_invalid() << "Not zero uncompressed size in local header " << le_uint32_read(buf+ZIP_LO_uncompressed_size);
+			if (le_uint32_read(buf + ZIP_LO_uncompressed_size) != 0 && info.uncompressed_size != le_uint32_read(buf + ZIP_LO_uncompressed_size)) {
+				throw error_invalid() << "Not zero uncompressed size in local header " << le_uint32_read(buf + ZIP_LO_uncompressed_size);
 			}
 		}
 	} else {
-		if (info.crc32 != le_uint32_read(buf+ZIP_LO_crc32)) {
-			throw error_invalid() << "Invalid crc on local header " << info.crc32 << "/" << le_uint32_read(buf+ZIP_LO_crc32);
+		if (info.crc32 != le_uint32_read(buf + ZIP_LO_crc32)) {
+			throw error_invalid() << "Invalid crc on local header " << info.crc32 << "/" << le_uint32_read(buf + ZIP_LO_crc32);
 		}
-		if (info.compressed_size != le_uint32_read(buf+ZIP_LO_compressed_size)) {
-			throw error_invalid() << "Invalid compressed size in local header " << info.compressed_size << "/" << le_uint32_read(buf+ZIP_LO_compressed_size);
+		if (info.compressed_size != le_uint32_read(buf + ZIP_LO_compressed_size)) {
+			throw error_invalid() << "Invalid compressed size in local header " << info.compressed_size << "/" << le_uint32_read(buf + ZIP_LO_compressed_size);
 		}
-		if (info.uncompressed_size != le_uint32_read(buf+ZIP_LO_uncompressed_size)) {
-			throw error_invalid() << "Invalid uncompressed size in local header " << info.uncompressed_size << "/" << le_uint32_read(buf+ZIP_LO_uncompressed_size);
+		if (info.uncompressed_size != le_uint32_read(buf + ZIP_LO_uncompressed_size)) {
+			throw error_invalid() << "Invalid uncompressed size in local header " << info.uncompressed_size << "/" << le_uint32_read(buf + ZIP_LO_uncompressed_size);
 		}
 	}
-	if (info.filename_length != le_uint16_read(buf+ZIP_LO_filename_length)) {
+	if (info.filename_length != le_uint16_read(buf + ZIP_LO_filename_length)) {
 		throw error_invalid() << "Invalid filename in local header";
 	}
-	if (info.local_extra_field_length != le_uint16_read(buf+ZIP_LO_extra_field_length)
+	if (info.local_extra_field_length != le_uint16_read(buf + ZIP_LO_extra_field_length)
 		&& info.local_extra_field_length != 0 // the .zip generated with the info-zip program have the extra field only on the local header
 	) {
-		throw error_invalid() << "Invalid extra field length in local header " << info.local_extra_field_length << "/" << le_uint16_read(buf+ZIP_LO_extra_field_length);
+		throw error_invalid() << "Invalid extra field length in local header " << info.local_extra_field_length << "/" << le_uint16_read(buf + ZIP_LO_extra_field_length);
 	}
 }
 
 void zip_entry::check_descriptor(const unsigned char* buf) const
 {
-	if (0x08074b50 != le_uint32_read(buf+ZIP_DO_header_signature)) {
-		throw error_invalid() << "Invalid header signature on data descriptor " << le_uint32_read(buf+ZIP_DO_crc32);
+	if (0x08074b50 != le_uint32_read(buf + ZIP_DO_header_signature)) {
+		throw error_invalid() << "Invalid header signature on data descriptor " << le_uint32_read(buf + ZIP_DO_crc32);
 	}
-	if (info.crc32 != le_uint32_read(buf+ZIP_DO_crc32)) {
-		throw error_invalid() << "Invalid crc on data descriptor " << info.crc32 << "/" << le_uint32_read(buf+ZIP_DO_crc32);
+	if (info.crc32 != le_uint32_read(buf + ZIP_DO_crc32)) {
+		throw error_invalid() << "Invalid crc on data descriptor " << info.crc32 << "/" << le_uint32_read(buf + ZIP_DO_crc32);
 	}
-	if (info.compressed_size != le_uint32_read(buf+ZIP_DO_compressed_size)
-		// allow a 0 size, GNU unzip also allow it
-		&& 0 != le_uint32_read(buf+ZIP_DO_compressed_size)) {
-		throw error_invalid() << "Invalid compressed size in data descriptor " << info.compressed_size << "/" << le_uint32_read(buf+ZIP_DO_compressed_size);
+	if (info.compressed_size != le_uint32_read(buf + ZIP_DO_compressed_size)
+	        // allow a 0 size, GNU unzip also allow it
+		&& 0 != le_uint32_read(buf + ZIP_DO_compressed_size)) {
+		throw error_invalid() << "Invalid compressed size in data descriptor " << info.compressed_size << "/" << le_uint32_read(buf + ZIP_DO_compressed_size);
 	}
-	if (info.uncompressed_size != le_uint32_read(buf+ZIP_DO_uncompressed_size)
-		// allow a 0 size, GNU unzip also allow it
-		&& 0 != le_uint32_read(buf+ZIP_DO_uncompressed_size)) {
-		throw error_invalid() << "Invalid uncompressed size in data descriptor " << info.uncompressed_size << "/" << le_uint32_read(buf+ZIP_DO_uncompressed_size);
+	if (info.uncompressed_size != le_uint32_read(buf + ZIP_DO_uncompressed_size)
+	        // allow a 0 size, GNU unzip also allow it
+		&& 0 != le_uint32_read(buf + ZIP_DO_uncompressed_size)) {
+		throw error_invalid() << "Invalid uncompressed size in data descriptor " << info.uncompressed_size << "/" << le_uint32_read(buf + ZIP_DO_uncompressed_size);
 	}
 }
 
@@ -565,7 +565,7 @@ void zip_entry::load_local(const unsigned char* buf, FILE* f, unsigned size)
 
 	// use the local extra_field_length. It may be different than the
 	// central directory version in some zips.
-	unsigned local_extra_field_length = le_uint16_read(buf+ZIP_LO_extra_field_length);
+	unsigned local_extra_field_length = le_uint16_read(buf + ZIP_LO_extra_field_length);
 
 	if (size < info.filename_length + local_extra_field_length) {
 		throw error_invalid() << "Overflow of filename";
@@ -598,13 +598,13 @@ void zip_entry::load_local(const unsigned char* buf, FILE* f, unsigned size)
 	}
 
 	// load the data descriptor
-	if ((le_uint16_read(buf+ZIP_LO_general_purpose_bit_flag) & ZIP_GEN_FLAGS_DEFLATE_ZERO) != 0) {
+	if ((le_uint16_read(buf + ZIP_LO_general_purpose_bit_flag) & ZIP_GEN_FLAGS_DEFLATE_ZERO) != 0) {
 		unsigned char data_desc[ZIP_DO_FIXED];
 		unsigned offset;
 
 		// handle the case of the ZIP_DO_header_signature missing
 		if (size == ZIP_DO_FIXED - 4) {
-			le_uint32_write(data_desc+ZIP_DO_header_signature, 0x08074b50);
+			le_uint32_write(data_desc + ZIP_DO_header_signature, 0x08074b50);
 			offset = ZIP_DO_crc32;
 		} else {
 			offset = 0;
@@ -631,26 +631,26 @@ void zip_entry::save_local(FILE* f)
 {
 	long offset = ftell(f);
 
-	if (offset<0)
+	if (offset < 0)
 		throw error() << "Failed tell";
 
 	info.relative_offset_of_local_header = offset;
 
 	// write header
 	unsigned char buf[ZIP_LO_FIXED];
-	le_uint32_write(buf+ZIP_LO_local_file_header_signature, ZIP_L_signature);
-	le_uint8_write(buf+ZIP_LO_version_needed_to_extract, info.version_needed_to_extract);
-	le_uint8_write(buf+ZIP_LO_os_needed_to_extract, info.os_needed_to_extract);
+	le_uint32_write(buf + ZIP_LO_local_file_header_signature, ZIP_L_signature);
+	le_uint8_write(buf + ZIP_LO_version_needed_to_extract, info.version_needed_to_extract);
+	le_uint8_write(buf + ZIP_LO_os_needed_to_extract, info.os_needed_to_extract);
 	// clear the "data descriptor" bit
-	le_uint16_write(buf+ZIP_LO_general_purpose_bit_flag, info.general_purpose_bit_flag & ~ZIP_GEN_FLAGS_DEFLATE_ZERO);
-	le_uint16_write(buf+ZIP_LO_compression_method, info.compression_method);
-	le_uint16_write(buf+ZIP_LO_last_mod_file_time, info.last_mod_file_time);
-	le_uint16_write(buf+ZIP_LO_last_mod_file_date, info.last_mod_file_date);
-	le_uint32_write(buf+ZIP_LO_crc32, info.crc32);
-	le_uint32_write(buf+ZIP_LO_compressed_size, info.compressed_size);
-	le_uint32_write(buf+ZIP_LO_uncompressed_size, info.uncompressed_size);
-	le_uint16_write(buf+ZIP_LO_filename_length, info.filename_length);
-	le_uint16_write(buf+ZIP_LO_extra_field_length, info.local_extra_field_length);
+	le_uint16_write(buf + ZIP_LO_general_purpose_bit_flag, info.general_purpose_bit_flag & ~ZIP_GEN_FLAGS_DEFLATE_ZERO);
+	le_uint16_write(buf + ZIP_LO_compression_method, info.compression_method);
+	le_uint16_write(buf + ZIP_LO_last_mod_file_time, info.last_mod_file_time);
+	le_uint16_write(buf + ZIP_LO_last_mod_file_date, info.last_mod_file_date);
+	le_uint32_write(buf + ZIP_LO_crc32, info.crc32);
+	le_uint32_write(buf + ZIP_LO_compressed_size, info.compressed_size);
+	le_uint32_write(buf + ZIP_LO_uncompressed_size, info.uncompressed_size);
+	le_uint16_write(buf + ZIP_LO_filename_length, info.filename_length);
+	le_uint16_write(buf + ZIP_LO_extra_field_length, info.local_extra_field_length);
 
 	if (fwrite(buf, ZIP_LO_FIXED, 1, f) != 1) {
 		throw error() << "Failed write";
@@ -688,23 +688,23 @@ void zip_entry::load_cent(const unsigned char* buf, unsigned buf_size, unsigned&
 	check_cent(buf, buf_size);
 
 	// read header
-	info.version_made_by = le_uint8_read(buf+ZIP_CO_version_made_by);
-	info.host_os = le_uint8_read(buf+ZIP_CO_host_os);
-	info.version_needed_to_extract = le_uint8_read(buf+ZIP_CO_version_needed_to_extract);
-	info.os_needed_to_extract = le_uint8_read(buf+ZIP_CO_os_needed_to_extract);
-	info.general_purpose_bit_flag = le_uint16_read(buf+ZIP_CO_general_purpose_bit_flag);
-	info.compression_method = le_uint16_read(buf+ZIP_CO_compression_method);
-	info.last_mod_file_time = le_uint16_read(buf+ZIP_CO_last_mod_file_time);
-	info.last_mod_file_date = le_uint16_read(buf+ZIP_CO_last_mod_file_date);
-	info.crc32 = le_uint32_read(buf+ZIP_CO_crc32);
-	info.compressed_size = le_uint32_read(buf+ZIP_CO_compressed_size);
-	info.uncompressed_size = le_uint32_read(buf+ZIP_CO_uncompressed_size);
-	info.filename_length = le_uint16_read(buf+ZIP_CO_filename_length);
-	info.central_extra_field_length = le_uint16_read(buf+ZIP_CO_extra_field_length);
-	info.file_comment_length = le_uint16_read(buf+ZIP_CO_file_comment_length);
-	info.internal_file_attrib = le_uint16_read(buf+ZIP_CO_internal_file_attrib);
-	info.external_file_attrib = le_uint32_read(buf+ZIP_CO_external_file_attrib);
-	info.relative_offset_of_local_header = le_uint32_read(buf+ZIP_CO_relative_offset_of_local_header);
+	info.version_made_by = le_uint8_read(buf + ZIP_CO_version_made_by);
+	info.host_os = le_uint8_read(buf + ZIP_CO_host_os);
+	info.version_needed_to_extract = le_uint8_read(buf + ZIP_CO_version_needed_to_extract);
+	info.os_needed_to_extract = le_uint8_read(buf + ZIP_CO_os_needed_to_extract);
+	info.general_purpose_bit_flag = le_uint16_read(buf + ZIP_CO_general_purpose_bit_flag);
+	info.compression_method = le_uint16_read(buf + ZIP_CO_compression_method);
+	info.last_mod_file_time = le_uint16_read(buf + ZIP_CO_last_mod_file_time);
+	info.last_mod_file_date = le_uint16_read(buf + ZIP_CO_last_mod_file_date);
+	info.crc32 = le_uint32_read(buf + ZIP_CO_crc32);
+	info.compressed_size = le_uint32_read(buf + ZIP_CO_compressed_size);
+	info.uncompressed_size = le_uint32_read(buf + ZIP_CO_uncompressed_size);
+	info.filename_length = le_uint16_read(buf + ZIP_CO_filename_length);
+	info.central_extra_field_length = le_uint16_read(buf + ZIP_CO_extra_field_length);
+	info.file_comment_length = le_uint16_read(buf + ZIP_CO_file_comment_length);
+	info.internal_file_attrib = le_uint16_read(buf + ZIP_CO_internal_file_attrib);
+	info.external_file_attrib = le_uint32_read(buf + ZIP_CO_external_file_attrib);
+	info.relative_offset_of_local_header = le_uint32_read(buf + ZIP_CO_relative_offset_of_local_header);
 	buf += ZIP_CO_FIXED;
 
 	if (buf_size < info.filename_length
@@ -742,26 +742,26 @@ void zip_entry::save_cent(FILE* f)
 {
 	unsigned char buf[ZIP_CO_FIXED];
 
-	le_uint32_write(buf+ZIP_CO_central_file_header_signature, ZIP_C_signature);
-	le_uint8_write(buf+ZIP_CO_version_made_by, info.version_made_by);
-	le_uint8_write(buf+ZIP_CO_host_os, info.host_os);
-	le_uint8_write(buf+ZIP_CO_version_needed_to_extract, info.version_needed_to_extract);
-	le_uint8_write(buf+ZIP_CO_os_needed_to_extract, info.os_needed_to_extract);
+	le_uint32_write(buf + ZIP_CO_central_file_header_signature, ZIP_C_signature);
+	le_uint8_write(buf + ZIP_CO_version_made_by, info.version_made_by);
+	le_uint8_write(buf + ZIP_CO_host_os, info.host_os);
+	le_uint8_write(buf + ZIP_CO_version_needed_to_extract, info.version_needed_to_extract);
+	le_uint8_write(buf + ZIP_CO_os_needed_to_extract, info.os_needed_to_extract);
 	// clear the "data descriptor" bit
-	le_uint16_write(buf+ZIP_CO_general_purpose_bit_flag, info.general_purpose_bit_flag & ~ZIP_GEN_FLAGS_DEFLATE_ZERO);
-	le_uint16_write(buf+ZIP_CO_compression_method, info.compression_method);
-	le_uint16_write(buf+ZIP_CO_last_mod_file_time, info.last_mod_file_time);
-	le_uint16_write(buf+ZIP_CO_last_mod_file_date, info.last_mod_file_date);
-	le_uint32_write(buf+ZIP_CO_crc32, info.crc32);
-	le_uint32_write(buf+ZIP_CO_compressed_size, info.compressed_size);
-	le_uint32_write(buf+ZIP_CO_uncompressed_size, info.uncompressed_size);
-	le_uint16_write(buf+ZIP_CO_filename_length, info.filename_length);
-	le_uint16_write(buf+ZIP_CO_extra_field_length, info.central_extra_field_length);
-	le_uint16_write(buf+ZIP_CO_file_comment_length, info.file_comment_length);
-	le_uint16_write(buf+ZIP_CO_disk_number_start, ZIP_UNIQUE_DISK);
-	le_uint16_write(buf+ZIP_CO_internal_file_attrib, info.internal_file_attrib);
-	le_uint32_write(buf+ZIP_CO_external_file_attrib, info.external_file_attrib);
-	le_uint32_write(buf+ZIP_CO_relative_offset_of_local_header, info.relative_offset_of_local_header);
+	le_uint16_write(buf + ZIP_CO_general_purpose_bit_flag, info.general_purpose_bit_flag & ~ZIP_GEN_FLAGS_DEFLATE_ZERO);
+	le_uint16_write(buf + ZIP_CO_compression_method, info.compression_method);
+	le_uint16_write(buf + ZIP_CO_last_mod_file_time, info.last_mod_file_time);
+	le_uint16_write(buf + ZIP_CO_last_mod_file_date, info.last_mod_file_date);
+	le_uint32_write(buf + ZIP_CO_crc32, info.crc32);
+	le_uint32_write(buf + ZIP_CO_compressed_size, info.compressed_size);
+	le_uint32_write(buf + ZIP_CO_uncompressed_size, info.uncompressed_size);
+	le_uint16_write(buf + ZIP_CO_filename_length, info.filename_length);
+	le_uint16_write(buf + ZIP_CO_extra_field_length, info.central_extra_field_length);
+	le_uint16_write(buf + ZIP_CO_file_comment_length, info.file_comment_length);
+	le_uint16_write(buf + ZIP_CO_disk_number_start, ZIP_UNIQUE_DISK);
+	le_uint16_write(buf + ZIP_CO_internal_file_attrib, info.internal_file_attrib);
+	le_uint32_write(buf + ZIP_CO_external_file_attrib, info.external_file_attrib);
+	le_uint32_write(buf + ZIP_CO_relative_offset_of_local_header, info.relative_offset_of_local_header);
 
 	if (fwrite(buf, ZIP_CO_FIXED, 1, f) != 1) {
 		throw error() << "Failed write";
@@ -857,7 +857,7 @@ void zip::open()
 
 	try {
 		// central dir
-		while (data_pos + 4 < data_size && le_uint32_read(data+data_pos) == ZIP_C_signature) {
+		while (data_pos + 4 < data_size && le_uint32_read(data + data_pos) == ZIP_C_signature) {
 
 			iterator i = map.insert(map.end(), zip_entry(path));
 
@@ -872,15 +872,15 @@ void zip::open()
 			data_pos += skip;
 		}
 
-		if (data_pos+ZIP_EO_FIXED > data_size)
+		if (data_pos + ZIP_EO_FIXED > data_size)
 			throw error_invalid() << "Truncated end of central dir";
 
 		// end of central dir
-		if (le_uint32_read(data+data_pos) != ZIP_E_signature)
+		if (le_uint32_read(data + data_pos) != ZIP_E_signature)
 			throw error_invalid() << "Invalid end of central dir signature";
 
-		info.offset_to_start_of_cent_dir = le_uint32_read(data+data_pos+ZIP_EO_offset_to_start_of_cent_dir);
-		info.zipfile_comment_length = le_uint16_read(data+data_pos+ZIP_EO_zipfile_comment_length);
+		info.offset_to_start_of_cent_dir = le_uint32_read(data + data_pos + ZIP_EO_offset_to_start_of_cent_dir);
+		info.zipfile_comment_length = le_uint16_read(data + data_pos + ZIP_EO_zipfile_comment_length);
 		data_pos += ZIP_EO_FIXED;
 
 		if (info.offset_to_start_of_cent_dir != length - data_size)
@@ -889,10 +889,10 @@ void zip::open()
 		// comment
 		data_free(zipfile_comment);
 
-		if (data_pos+info.zipfile_comment_length > data_size)
+		if (data_pos + info.zipfile_comment_length > data_size)
 			throw error_invalid() << "Truncated end of central dir";
 
-		zipfile_comment = data_dup(data+data_pos, info.zipfile_comment_length);
+		zipfile_comment = data_dup(data + data_pos, info.zipfile_comment_length);
 		data_pos += info.zipfile_comment_length;
 
 	} catch (...) {
@@ -937,7 +937,7 @@ void zip::unload()
 {
 	assert(flag.open && flag.read && !flag.modify);
 
-	for(iterator i=begin();i!=end();++i)
+	for (iterator i = begin(); i != end(); ++i)
 		i->unload();
 
 	flag.read = false;
@@ -978,7 +978,7 @@ void zip::load()
 			// search the next item, assume entries in random order
 			iterator next;
 			bool next_set = false;
-			for(iterator i=begin();i!=end();++i) {
+			for (iterator i = begin(); i != end(); ++i) {
 				if (i->offset_get() >= static_cast<unsigned long>(offset)) {
 					if (!next_set || i->offset_get() < next->offset_get()) {
 						next_set = true;
@@ -1015,7 +1015,7 @@ void zip::load()
 			// search the next item, assume entries in random order
 			iterator next_next;
 			bool next_next_set = false;
-			for(iterator i=begin();i!=end();++i) {
+			for (iterator i = begin(); i != end(); ++i) {
 				if (i->offset_get() > static_cast<unsigned long>(offset)) {
 					if (!next_next_set || i->offset_get() < next_next->offset_get()) {
 						next_next_set = true;
@@ -1050,7 +1050,7 @@ void zip::load()
 			if (pedantic)
 				throw error_invalid() << "Invalid central directory start";
 		}
-	
+
 		if (count != size())
 			throw error_invalid() << "Invalid central directory, expected " << size() << " local headers, got " << count;
 
@@ -1069,7 +1069,7 @@ unsigned zip::size_not_zero() const
 	unsigned count = 0;
 
 	// check if it contains at least one file with size > 0 (directories are excluded)
-	for(const_iterator i=begin();i!=end();++i) {
+	for (const_iterator i = begin(); i != end(); ++i) {
 		if (i->uncompressed_size_get() > 0) {
 			++count;
 		}
@@ -1100,34 +1100,34 @@ void zip::save()
 
 		try {
 			// write local header
-			for(iterator i=begin();i!=end();++i)
+			for (iterator i = begin(); i != end(); ++i)
 				i->save_local(f);
 
 			long cent_offset = ftell(f);
-			if (cent_offset<0)
+			if (cent_offset < 0)
 				throw error() << "Failed tell";
 
 			// new cent start
 			info.offset_to_start_of_cent_dir = cent_offset;
 
 			// write cent dir
-			for(iterator i=begin();i!=end();++i)
+			for (iterator i = begin(); i != end(); ++i)
 				i->save_cent(f);
 
 			long end_cent_offset = ftell(f);
-			if (end_cent_offset<0)
+			if (end_cent_offset < 0)
 				throw error() << "Failed tell";
 
 			// write end of cent dir
 			unsigned char buf[ZIP_EO_FIXED];
-			le_uint32_write(buf+ZIP_EO_end_of_central_dir_signature, ZIP_E_signature);
-			le_uint16_write(buf+ZIP_EO_number_of_this_disk, ZIP_UNIQUE_DISK);
-			le_uint16_write(buf+ZIP_EO_number_of_disk_start_cent_dir, ZIP_UNIQUE_DISK);
-			le_uint16_write(buf+ZIP_EO_total_entries_cent_dir_this_disk, size());
-			le_uint16_write(buf+ZIP_EO_total_entries_cent_dir, size());
-			le_uint32_write(buf+ZIP_EO_size_of_cent_dir, end_cent_offset - cent_offset);
-			le_uint32_write(buf+ZIP_EO_offset_to_start_of_cent_dir, cent_offset);
-			le_uint16_write(buf+ZIP_EO_zipfile_comment_length, info.zipfile_comment_length);
+			le_uint32_write(buf + ZIP_EO_end_of_central_dir_signature, ZIP_E_signature);
+			le_uint16_write(buf + ZIP_EO_number_of_this_disk, ZIP_UNIQUE_DISK);
+			le_uint16_write(buf + ZIP_EO_number_of_disk_start_cent_dir, ZIP_UNIQUE_DISK);
+			le_uint16_write(buf + ZIP_EO_total_entries_cent_dir_this_disk, size());
+			le_uint16_write(buf + ZIP_EO_total_entries_cent_dir, size());
+			le_uint32_write(buf + ZIP_EO_size_of_cent_dir, end_cent_offset - cent_offset);
+			le_uint32_write(buf + ZIP_EO_offset_to_start_of_cent_dir, cent_offset);
+			le_uint16_write(buf + ZIP_EO_zipfile_comment_length, info.zipfile_comment_length);
 
 			if (fwrite(buf, ZIP_EO_FIXED, 1, f) != 1)
 				throw error() << "Failed write";

@@ -11,7 +11,7 @@
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details. 
+ * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
@@ -37,9 +37,9 @@ bool opt_quiet;
 bool opt_force;
 bool opt_crc;
 
-bool reduce_image(unsigned char** out_ptr, unsigned* out_scanline, unsigned char* pal_ptr, unsigned* pal_count, unsigned char* palrns_ptr, unsigned *palrns_count, unsigned width, unsigned height, unsigned char* img_ptr, unsigned img_scanline, const unsigned char* rns_ptr, unsigned rns_size)
+bool reduce_image(unsigned char** out_ptr, unsigned* out_scanline, unsigned char* pal_ptr, unsigned* pal_count, unsigned char* palrns_ptr, unsigned* palrns_count, unsigned width, unsigned height, unsigned char* img_ptr, unsigned img_scanline, const unsigned char* rns_ptr, unsigned rns_size)
 {
-	unsigned char col_ptr[256*3];
+	unsigned char col_ptr[256 * 3];
 	unsigned col_count;
 	unsigned i, j, k;
 	unsigned char* new_ptr;
@@ -63,12 +63,12 @@ bool reduce_image(unsigned char** out_ptr, unsigned* out_scanline, unsigned char
 	new_scanline = width;
 	new_ptr = data_alloc(height * new_scanline);
 
-	for(i=0;i<height;++i) {
+	for (i = 0; i < height; ++i) {
 		unsigned char* p0 = img_ptr + i * img_scanline;
 		unsigned char* p1 = new_ptr + i * new_scanline;
-		for(j=0;j<width;++j) {
-			for(k=0;k<col_count;++k) {
-				if (col_ptr[k*3] == p0[0] && col_ptr[k*3+1] == p0[1] && col_ptr[k*3+2] == p0[2])
+		for (j = 0; j < width; ++j) {
+			for (k = 0; k < col_count; ++k) {
+				if (col_ptr[k * 3] == p0[0] && col_ptr[k * 3 + 1] == p0[1] && col_ptr[k * 3 + 2] == p0[2])
 					break;
 			}
 			if (k == col_count) {
@@ -76,9 +76,9 @@ bool reduce_image(unsigned char** out_ptr, unsigned* out_scanline, unsigned char
 					data_free(new_ptr);
 					return false; /* too many colors */
 				}
-				col_ptr[col_count*3] = p0[0];
-				col_ptr[col_count*3+1] = p0[1];
-				col_ptr[col_count*3+2] = p0[2];
+				col_ptr[col_count * 3] = p0[0];
+				col_ptr[col_count * 3 + 1] = p0[1];
+				col_ptr[col_count * 3 + 2] = p0[2];
 				++col_count;
 			}
 			*p1 = k;
@@ -100,7 +100,7 @@ void write_image(adv_fz* f, unsigned pix_width, unsigned pix_height, unsigned pi
 	if (pix_pixel == 1) {
 		png_write(f, pix_width, pix_height, pix_pixel, pix_ptr, pix_scanline, pal_ptr, pal_size, rns_ptr, rns_size, opt_level);
 	} else {
-		unsigned char new_pal_ptr[256*3];
+		unsigned char new_pal_ptr[256 * 3];
 		unsigned new_pal_count;
 		unsigned char new_rns_ptr[256];
 		unsigned new_rns_count;
@@ -140,13 +140,13 @@ void convert_f(adv_fz* f_in, adv_fz* f_out)
 	unsigned pix_scanline;
 
 	if (adv_png_read_rns(
-		&pix_width, &pix_height, &pix_pixel,
-		&dat_ptr, &dat_size,
-		&pix_ptr, &pix_scanline,
-		&pal_ptr, &pal_size,
-		&rns_ptr, &rns_size,
-		f_in
-	) != 0) {
+			&pix_width, &pix_height, &pix_pixel,
+			&dat_ptr, &dat_size,
+			&pix_ptr, &pix_scanline,
+			&pal_ptr, &pal_size,
+			&rns_ptr, &rns_size,
+			f_in
+		) != 0) {
 		throw_png_error();
 	}
 
@@ -313,7 +313,7 @@ void rezip_all(int argc, char* argv[])
 	unsigned long long total_0 = 0;
 	unsigned long long total_1 = 0;
 
-	for(int i=0;i<argc;++i)
+	for (int i = 0; i < argc; ++i)
 		rezip_single(argv[i], total_0, total_1);
 
 	if (!opt_quiet) {
@@ -330,7 +330,7 @@ void rezip_all(int argc, char* argv[])
 
 void list_all(int argc, char* argv[])
 {
-	for(int i=0;i<argc;++i) {
+	for (int i = 0; i < argc; ++i) {
 		if (argc > 1 && !opt_crc)
 			cout << "File: " << argv[i] << endl;
 		png_print(argv[i]);
@@ -339,21 +339,21 @@ void list_all(int argc, char* argv[])
 
 #if HAVE_GETOPT_LONG
 struct option long_options[] = {
-	{"recompress", 0, 0, 'z'},
-	{"list", 0, 0, 'l'},
-	{"list-crc", 0, 0, 'L'},
+	{ "recompress", 0, 0, 'z' },
+	{ "list", 0, 0, 'l' },
+	{ "list-crc", 0, 0, 'L' },
 
-	{"shrink-store", 0, 0, '0'},
-	{"shrink-fast", 0, 0, '1'},
-	{"shrink-normal", 0, 0, '2'},
-	{"shrink-extra", 0, 0, '3'},
-	{"shrink-insane", 0, 0, '4'},
-	{"iter", 1, 0, 'i'},
+	{ "shrink-store", 0, 0, '0' },
+	{ "shrink-fast", 0, 0, '1' },
+	{ "shrink-normal", 0, 0, '2' },
+	{ "shrink-extra", 0, 0, '3' },
+	{ "shrink-insane", 0, 0, '4' },
+	{ "iter", 1, 0, 'i' },
 
-	{"quiet", 0, 0, 'q'},
-	{"help", 0, 0, 'h'},
-	{"version", 0, 0, 'V'},
-	{0, 0, 0, 0}
+	{ "quiet", 0, 0, 'q' },
+	{ "help", 0, 0, 'h' },
+	{ "version", 0, 0, 'V' },
+	{ 0, 0, 0, 0 }
 };
 #endif
 
@@ -413,7 +413,7 @@ void process(int argc, char* argv[])
 #else
 		getopt(argc, argv, OPTIONS))
 #endif
-	!= EOF) {
+		!= EOF) {
 		switch (c) {
 		case 'z' :
 			if (cmd != cmd_unset)
@@ -462,13 +462,13 @@ void process(int argc, char* argv[])
 		case 'V' :
 			version();
 			return;
-		default: {
+		default : {
 			// not optimal code for g++ 2.95.3
 			string opt;
 			opt = (char)optopt;
 			throw error() << "Unknown option `" << opt << "'";
-			}
-		} 
+		}
+		}
 	}
 
 	switch (cmd) {

@@ -11,7 +11,7 @@
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details. 
+ * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
@@ -33,7 +33,7 @@ public:
 	filepath(const filepath& A);
 	filepath(const std::string& Afile);
 	~filepath();
-	
+
 	const std::string& file_get() const { return file; }
 	void file_set(const std::string& Afile);
 };
@@ -55,7 +55,7 @@ public:
 
 	unsigned size_get() const { return size; }
 	void size_set(unsigned Asize);
-	
+
 	bool readonly_get() const { return readonly; }
 	void readonly_set(bool Areadonly);
 };

@@ -11,7 +11,7 @@
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details. 
+ * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
@@ -222,7 +222,7 @@ bool decompress_bzip2(const unsigned char* in_data, unsigned in_size, unsigned c
 {
 	unsigned size = out_size;
 
-	if (BZ2_bzBuffToBuffDecompress((char*)out_data, &size, (char*)in_data, in_size, 0, 0)!=BZ_OK)
+	if (BZ2_bzBuffToBuffDecompress((char*)out_data, &size, (char*)in_data, in_size, 0, 0) != BZ_OK)
 		return false;
 
 	if (size != out_size)
@@ -268,7 +268,7 @@ bool compress_zlib(shrink_t level, unsigned char* out_data, unsigned& out_size, 
 				sz_passes = 255;
 			sz_fastbytes = 255;
 			break;
-		default:
+		default :
 			assert(0);
 		}
 
@@ -302,7 +302,7 @@ bool compress_zlib(shrink_t level, unsigned char* out_data, unsigned& out_size, 
 			// assume that zopfli is better, but does a fast try to cover some corner cases
 			compression_level = 12;
 			break;
-		default:
+		default :
 			assert(0);
 		}
 
@@ -328,7 +328,7 @@ bool compress_zlib(shrink_t level, unsigned char* out_data, unsigned& out_size, 
 		case shrink_none :
 			libz_level = Z_NO_COMPRESSION;
 			break;
-		default:
+		default :
 			libz_level = Z_BEST_COMPRESSION;
 			break;
 		}
@@ -353,7 +353,7 @@ bool compress_deflate(shrink_t level, unsigned char* out_data, unsigned& out_siz
 		ZopfliOptions opt_zopfli;
 		unsigned char* data;
 		size_t size;
-		
+
 		ZopfliInitOptions(&opt_zopfli);
 		opt_zopfli.numiterations = level.iter > 5 ? level.iter : 5;
 
@@ -387,7 +387,7 @@ bool compress_deflate(shrink_t level, unsigned char* out_data, unsigned& out_siz
 			// assume that zopfli is better, but does a fast try to cover some corner cases
 			compression_level = 12;
 			break;
-		default:
+		default :
 			assert(0);
 		}
 
@@ -411,7 +411,7 @@ bool compress_deflate(shrink_t level, unsigned char* out_data, unsigned& out_siz
 		case shrink_none :
 			libz_level = Z_NO_COMPRESSION;
 			break;
-		default:
+		default :
 			libz_level = Z_BEST_COMPRESSION;
 			break;
 		}

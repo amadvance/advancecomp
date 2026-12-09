@@ -11,7 +11,7 @@
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details. 
+ * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
@@ -28,21 +28,21 @@ typedef struct adv_scroll_coord_struct {
 
 typedef struct adv_scroll_info_struct {
 	adv_scroll_coord* map; /**< Vector of scrolling shift. */
-	unsigned mac; /**< Space used in the vector. */
-	unsigned max; /**< Space allocated in the vector. */
-	int x; /**< Start position of the first image in the scroll buffer. */
+	unsigned mac;          /**< Space used in the vector. */
+	unsigned max;          /**< Space allocated in the vector. */
+	int x;                 /**< Start position of the first image in the scroll buffer. */
 	int y;
 	unsigned width; /**< Additional size of the scroll buffer. */
 	unsigned height;
 } adv_scroll_info;
 
-typedef struct adv_scroll_struct  {
-	adv_scroll_info* info; /**< Scrolling information. */
+typedef struct adv_scroll_struct {
+	adv_scroll_info* info;  /**< Scrolling information. */
 	unsigned char* pre_ptr; /**< Previous image. */
 	unsigned char* cur_ptr; /**< Current image. */
-	int range_dx; /**< Horizontal range to search. */
-	int range_dy; /**< Vertical range to search. */
-	int range_limit; /**< Sum range to search. */
+	int range_dx;           /**< Horizontal range to search. */
+	int range_dy;           /**< Vertical range to search. */
+	int range_limit;        /**< Sum range to search. */
 } adv_scroll;
 
 adv_scroll* scroll_init(int dx, int dy, int limit);

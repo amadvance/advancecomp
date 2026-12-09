@@ -34,9 +34,9 @@
 #include "endianrw.h"
 
 /* Zip format */
-#define ZIP_LO_filename_length 0x1A
+#define ZIP_LO_filename_length    0x1A
 #define ZIP_LO_extra_field_length 0x1C
-#define ZIP_LO_FIXED 0x1E /* size of fixed data structure */
+#define ZIP_LO_FIXED              0x1E /* size of fixed data structure */
 
 /**************************************************************************/
 /* unlocked interface for streams (faster than locked) */
@@ -55,7 +55,7 @@ static FILE* fopen_lock(const char* name, const char* mode)
 	return f;
 }
 
-static int fclose_lock(FILE *f)
+static int fclose_lock(FILE* f)
 {
 #if HAVE_FUNLOCKFILE
 	funlockfile(f);
@@ -117,7 +117,7 @@ adv_error fzgrow(adv_fz* f, size_t size)
 		}
 		return 0;
 	} else {
-			return -1;
+		return -1;
 	}
 }
 
@@ -125,7 +125,7 @@ adv_error fzgrow(adv_fz* f, size_t size)
  * Read from a file.
  * The semantic is like the C fread() function.
  */
-size_t fzread(void *buffer, size_t size, size_t number, adv_fz* f)
+size_t fzread(void* buffer, size_t size, size_t number, adv_fz* f)
 {
 	if (f->type == fz_file) {
 		return fread_lock(buffer, size, number, f->f);
@@ -189,7 +189,7 @@ size_t fzread(void *buffer, size_t size, size_t number, adv_fz* f)
  * This function works only for files opened with fzopen().
  * The semantic is like the C fwrite() function.
  */
-size_t fzwrite(const void *buffer, size_t size, size_t number, adv_fz* f)
+size_t fzwrite(const void* buffer, size_t size, size_t number, adv_fz* f)
 {
 	if (f->type == fz_file) {
 		return fwrite_lock(buffer, size, number, f->f);
@@ -234,7 +234,7 @@ int fzflush(adv_fz* f)
 {
 	if (f->type != fz_file)
 		return -1;
-	return fflush(f->f);	
+	return fflush(f->f);
 }
 
 int fzfileno(adv_fz* f)
@@ -298,7 +298,7 @@ adv_fz* fzopennullwrite(const char* file, const char* mode)
 		fclose_lock(f->f);
 		f->f = 0;
 	} else {
-		if (strchr(mode, 'w')!=0 || strchr(mode, 'a')!=0) {
+		if (strchr(mode, 'w') != 0 || strchr(mode, 'a') != 0) {
 			/* creation allowed */
 			f->data_write = 0;
 			f->virtual_size = 0;
@@ -350,13 +350,13 @@ adv_fz* fzopenzipuncompressed(const char* file, off_t offset, unsigned size)
 		free(f);
 		return 0;
 	}
-	if (fread_lock(buf, ZIP_LO_FIXED, 1, f->f)!=1) {
+	if (fread_lock(buf, ZIP_LO_FIXED, 1, f->f) != 1) {
 		fclose_lock(f->f);
 		free(f);
 		return 0;
 	}
-	filename_length = le_uint16_read(buf+ZIP_LO_filename_length);
-	extra_field_length = le_uint16_read(buf+ZIP_LO_extra_field_length);
+	filename_length = le_uint16_read(buf + ZIP_LO_filename_length);
+	extra_field_length = le_uint16_read(buf + ZIP_LO_extra_field_length);
 
 	/* calculate offset to data and seek there */
 	offset += ZIP_LO_FIXED + filename_length + extra_field_length;
@@ -381,12 +381,12 @@ static void compressed_init(adv_fz* f)
 	f->z.zalloc = 0;
 	f->z.zfree = 0;
 	f->z.opaque = 0;
-	f->z.next_in  = 0;
+	f->z.next_in = 0;
 	f->z.avail_in = 0;
 	f->z.next_out = 0;
 	f->z.avail_out = 0;
 
-	f->zbuffer = (unsigned char*)malloc(INFLATE_INPUT_BUFFER_MAX+1); /* +1 for the extra byte at the end */
+	f->zbuffer = (unsigned char*)malloc(INFLATE_INPUT_BUFFER_MAX + 1); /* +1 for the extra byte at the end */
 	f->remaining = f->real_size;
 
 	/*
@@ -437,13 +437,13 @@ adv_fz* fzopenzipcompressed(const char* file, off_t offset, unsigned size_compre
 		free(f);
 		return 0;
 	}
-	if (fread_lock(buf, ZIP_LO_FIXED, 1, f->f)!=1) {
+	if (fread_lock(buf, ZIP_LO_FIXED, 1, f->f) != 1) {
 		fclose_lock(f->f);
 		free(f);
 		return 0;
 	}
-	filename_length = le_uint16_read(buf+ZIP_LO_filename_length);
-	extra_field_length = le_uint16_read(buf+ZIP_LO_extra_field_length);
+	filename_length = le_uint16_read(buf + ZIP_LO_filename_length);
+	extra_field_length = le_uint16_read(buf + ZIP_LO_extra_field_length);
 
 	/* calculate offset to data and seek there */
 	offset += ZIP_LO_FIXED + filename_length + extra_field_length;
@@ -520,17 +520,16 @@ int fzgetc(adv_fz* f)
 		return fgetc_lock(f->f);
 	} else {
 		unsigned char r;
-		if (fzread(&r, 1, 1, f)==1)
+		if (fzread(&r, 1, 1, f) == 1)
 			return r;
 		else
 			return EOF;
 	}
 }
 
-
 /**
  * Unread a char from the file.
- * This function works only for files opened with fzopen(). 
+ * This function works only for files opened with fzopen().
  * The semantic is like the C fungetc() function.
  */
 adv_error fzungetc(int c, adv_fz* f)
@@ -546,7 +545,7 @@ adv_error fzungetc(int c, adv_fz* f)
  * Read a string from the file.
  * The semantic is like the C fgets() function.
  */
-char* fzgets(char *s, int n, adv_fz* f)
+char* fzgets(char* s, int n, adv_fz* f)
 {
 	char* r;
 
@@ -627,32 +626,32 @@ adv_error fzseek(adv_fz* f, off_t offset, int mode)
 {
 	if (f->type == fz_file) {
 		switch (mode) {
-			case SEEK_SET :
-				return fseeko(f->f, f->real_offset + offset, SEEK_SET);
-			case SEEK_CUR :
-				return fseeko(f->f, offset, SEEK_CUR);
-			case SEEK_END :
-				if (f->real_size)
-					return fseeko(f->f, f->real_size - offset, SEEK_SET);
-				else
-					return fseeko(f->f, offset, SEEK_END);
-			default:
-				return -1;
+		case SEEK_SET :
+			return fseeko(f->f, f->real_offset + offset, SEEK_SET);
+		case SEEK_CUR :
+			return fseeko(f->f, offset, SEEK_CUR);
+		case SEEK_END :
+			if (f->real_size)
+				return fseeko(f->f, f->real_size - offset, SEEK_SET);
+			else
+				return fseeko(f->f, offset, SEEK_END);
+		default :
+			return -1;
 		}
 	} else {
 		off_t pos;
 		switch (mode) {
-			case SEEK_SET :
-				pos = offset;
-				break;
-			case SEEK_CUR :
-				pos = f->virtual_pos + offset;
-				break;
-			case SEEK_END :
-				pos = f->virtual_size - offset;
-				break;
-			default:
-				return -1;
+		case SEEK_SET :
+			pos = offset;
+			break;
+		case SEEK_CUR :
+			pos = f->virtual_pos + offset;
+			break;
+		case SEEK_END :
+			pos = f->virtual_size - offset;
+			break;
+		default :
+			return -1;
 		}
 		if (pos < 0 || pos > f->virtual_size)
 			return -1;

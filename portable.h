@@ -11,7 +11,7 @@
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details. 
+ * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
@@ -90,8 +90,8 @@ extern "C" {
 #endif
 
 #if !HAVE_GETOPT
-int getopt(int argc, char * const *argv, const char *options);
-extern char *optarg;
+int getopt(int argc, char* const* argv, const char* options);
+extern char* optarg;
 extern int optind, opterr, optopt;
 #endif
 
@@ -110,10 +110,10 @@ extern int optind, opterr, optopt;
 
 #if defined(__MSDOS__) || defined(__WIN32__)
 #define HAVE_LONG_FNAME 0
-#define DIR_SEP ';'
+#define DIR_SEP         ';'
 #else
 #define HAVE_LONG_FNAME 1
-#define DIR_SEP ':'
+#define DIR_SEP         ':'
 #endif
 
 #if defined(__WIN32__)
@@ -123,15 +123,15 @@ extern int optind, opterr, optopt;
 #endif
 
 #if defined(__WIN32__)
-#define HAVE_SIGHUP 0
+#define HAVE_SIGHUP  0
 #define HAVE_SIGQUIT 0
 #else
-#define HAVE_SIGHUP 1
+#define HAVE_SIGHUP  1
 #define HAVE_SIGQUIT 1
 #endif
 
 #if !HAVE_SNPRINTF
-int snprintf(char *str, size_t count, const char *fmt, ...);
+int snprintf(char* str, size_t count, const char* fmt, ...);
 #endif
 
 #if !HAVE_VSNPRINTF
@@ -142,7 +142,7 @@ int snprintf(char *str, size_t count, const char *fmt, ...);
 #include <varargs.h>
 #endif
 #endif
-int vsnprintf(char *str, size_t count, const char *fmt, va_list arg);
+int vsnprintf(char* str, size_t count, const char* fmt, va_list arg);
 #endif
 
 /* 64 bit IO */

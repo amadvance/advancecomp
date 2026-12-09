@@ -11,7 +11,7 @@
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details. 
+ * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
@@ -32,7 +32,7 @@ using namespace std;
 
 static bool mng_write_reduce(adv_mng_write* mng, data_ptr& out_ptr, unsigned& out_scanline, unsigned char* ovr_ptr, unsigned char* img_ptr, unsigned img_scanline)
 {
-	unsigned char col_ptr[256*3];
+	unsigned char col_ptr[256 * 3];
 	unsigned col_mapped[256];
 	unsigned col_count;
 	adv_bool ovr_used[256];
@@ -42,68 +42,68 @@ static bool mng_write_reduce(adv_mng_write* mng, data_ptr& out_ptr, unsigned& ou
 
 	/* build the new palette */
 	col_count = 0;
-	for(i=0;i<mng->height;++i) {
+	for (i = 0; i < mng->height; ++i) {
 		unsigned char* p0 = img_ptr + i * img_scanline;
-		for(j=0;j<mng->width;++j) {
-			for(k=0;k<col_count;++k) {
-				if (col_ptr[k*3] == p0[0] && col_ptr[k*3+1] == p0[1] && col_ptr[k*3+2] == p0[2])
+		for (j = 0; j < mng->width; ++j) {
+			for (k = 0; k < col_count; ++k) {
+				if (col_ptr[k * 3] == p0[0] && col_ptr[k * 3 + 1] == p0[1] && col_ptr[k * 3 + 2] == p0[2])
 					break;
 			}
 			if (k == col_count) {
 				if (col_count == 256)
 					return false; /* too many colors */
-				col_ptr[col_count*3] = p0[0];
-				col_ptr[col_count*3+1] = p0[1];
-				col_ptr[col_count*3+2] = p0[2];
+				col_ptr[col_count * 3] = p0[0];
+				col_ptr[col_count * 3 + 1] = p0[1];
+				col_ptr[col_count * 3 + 2] = p0[2];
 				++col_count;
 			}
 			p0 += 3;
 		}
 	}
 
-	for(i=0;i<256;++i) {
+	for (i = 0; i < 256; ++i) {
 		ovr_used[i] = 0;
 		col_mapped[i] = 0;
 	}
 
 	/* start from the last valid palette */
-	memcpy(ovr_ptr, mng->pal_ptr, 256*3);
+	memcpy(ovr_ptr, mng->pal_ptr, 256 * 3);
 
 	/* map colors already present in the old palette */
-	for(i=0;i<col_count;++i) {
-		for(k=0;k<256;++k) {
-			if (!ovr_used[k] && ovr_ptr[k*3]==col_ptr[i*3] && ovr_ptr[k*3+1]==col_ptr[i*3+1] && ovr_ptr[k*3+2]==col_ptr[i*3+2])
+	for (i = 0; i < col_count; ++i) {
+		for (k = 0; k < 256; ++k) {
+			if (!ovr_used[k] && ovr_ptr[k * 3] == col_ptr[i * 3] && ovr_ptr[k * 3 + 1] == col_ptr[i * 3 + 1] && ovr_ptr[k * 3 + 2] == col_ptr[i * 3 + 2])
 				break;
 		}
-		if (k<256) {
+		if (k < 256) {
 			ovr_used[k] = 1;
 			col_mapped[i] = 1;
 		}
 	}
 
 	/* map colors not present in the old palette */
-	for(i=0;i<col_count;++i) {
+	for (i = 0; i < col_count; ++i) {
 		if (!col_mapped[i]) {
 			/* search the first free space */
-			for(k=0;k<256;++k)
+			for (k = 0; k < 256; ++k)
 				if (!ovr_used[k])
 					break;
 			ovr_used[k] = 1;
-			ovr_ptr[k*3] = col_ptr[i*3];
-			ovr_ptr[k*3+1] = col_ptr[i*3+1];
-			ovr_ptr[k*3+2] = col_ptr[i*3+2];
+			ovr_ptr[k * 3] = col_ptr[i * 3];
+			ovr_ptr[k * 3 + 1] = col_ptr[i * 3 + 1];
+			ovr_ptr[k * 3 + 2] = col_ptr[i * 3 + 2];
 		}
 	}
 
 	// create the new bitmap
 	new_scanline = mng->width;
 	new_ptr = data_alloc(mng->height * new_scanline);
-	for(i=0;i<mng->height;++i) {
-		unsigned char* p0 = new_ptr + i*new_scanline;
-		unsigned char* p1 = img_ptr + i*img_scanline;
-		for(j=0;j<mng->width;++j) {
-			for(k=0;;++k)
-				if (ovr_ptr[k*3]==p1[0] && ovr_ptr[k*3+1]==p1[1] && ovr_ptr[k*3+2]==p1[2])
+	for (i = 0; i < mng->height; ++i) {
+		unsigned char* p0 = new_ptr + i * new_scanline;
+		unsigned char* p1 = img_ptr + i * img_scanline;
+		for (j = 0; j < mng->width; ++j) {
+			for (k = 0;; ++k)
+				if (ovr_ptr[k * 3] == p1[0] && ovr_ptr[k * 3 + 1] == p1[1] && ovr_ptr[k * 3 + 2] == p1[2])
 					break;
 			*p0 = k;
 			++p0;
@@ -127,14 +127,14 @@ static void mng_write_expand(adv_mng_write* mng, data_ptr& out_ptr, unsigned& ou
 	new_scanline = mng->width * 3;
 	new_ptr = data_alloc(mng->height * new_scanline);
 
-	for(i=0;i<mng->height;++i) {
-		unsigned char* p0 = new_ptr + i*new_scanline;
-		const unsigned char* p1 = img_ptr + i*img_scanline;
-		for(j=0;j<mng->width;++j) {
+	for (i = 0; i < mng->height; ++i) {
+		unsigned char* p0 = new_ptr + i * new_scanline;
+		const unsigned char* p1 = img_ptr + i * img_scanline;
+		for (j = 0; j < mng->width; ++j) {
 			unsigned k = 3 * *p1;
 			p0[0] = pal_ptr[k];
-			p0[1] = pal_ptr[k+1];
-			p0[2] = pal_ptr[k+2];
+			p0[1] = pal_ptr[k + 1];
+			p0[2] = pal_ptr[k + 2];
 			p0 += 3;
 			++p1;
 		}
@@ -156,35 +156,35 @@ void mng_write_header(adv_mng_write* mng, adv_fz* f, unsigned* fc, unsigned widt
 	switch (mng->type) {
 	case mng_vlc :
 		simplicity = (1 << 0) /* Enable flags */
-			| (1 << 6); /* Enable flags */
+			| (1 << 6);   /* Enable flags */
 		break;
 	case mng_lc :
 		simplicity = (1 << 0) /* Enable flags */
-			| (1 << 1) /* Basic features */
-			| (1 << 6); /* Enable flags */
+			| (1 << 1)    /* Basic features */
+			| (1 << 6);   /* Enable flags */
 		break;
-	default:
+	default :
 	case mng_std :
 		simplicity = (1 << 0) /* Enable flags */
-			| (1 << 1) /* Basic features */
-			| (1 << 2) /* Extended features */
-			| (1 << 5) /* Delta PNG */
-			| (1 << 6) /* Enable flags */
-			| (1 << 9); /* Object buffers must be stored */
+			| (1 << 1)    /* Basic features */
+			| (1 << 2)    /* Extended features */
+			| (1 << 5)    /* Delta PNG */
+			| (1 << 6)    /* Enable flags */
+			| (1 << 9);   /* Object buffers must be stored */
 		break;
 	}
 
 	if (alpha) {
 		simplicity |= (1 << 3) /* Internal transparency */
-			| (1 << 8); /* Semi-transparency */
+			| (1 << 8);    /* Semi-transparency */
 	}
 
-	be_uint32_write(mhdr + 0, width); /* width */
-	be_uint32_write(mhdr + 4, height); /* height */
-	be_uint32_write(mhdr + 8, frequency); /* ticks per second */
-	be_uint32_write(mhdr + 12, 0); /* nominal layer count */
-	be_uint32_write(mhdr + 16, 0); /* nominal frame count */
-	be_uint32_write(mhdr + 20, 0); /* nominal play time */
+	be_uint32_write(mhdr + 0, width);       /* width */
+	be_uint32_write(mhdr + 4, height);      /* height */
+	be_uint32_write(mhdr + 8, frequency);   /* ticks per second */
+	be_uint32_write(mhdr + 12, 0);          /* nominal layer count */
+	be_uint32_write(mhdr + 16, 0);          /* nominal frame count */
+	be_uint32_write(mhdr + 20, 0);          /* nominal play time */
 	be_uint32_write(mhdr + 24, simplicity); /* simplicity profile */
 
 	if (adv_png_write_chunk(f, ADV_MNG_CN_MHDR, mhdr, sizeof(mhdr), fc) != 0) {
@@ -234,21 +234,21 @@ static bool col_equal(adv_mng_write* mng, unsigned x, unsigned char* img_ptr, un
 	p1 = img_ptr + x * mng->pixel;
 
 	if (mng->pixel == 1) {
-		for(i=0;i<mng->height;++i) {
+		for (i = 0; i < mng->height; ++i) {
 			if (p0[0] != p1[0])
 				return false;
 			p0 += mng->line;
 			p1 += img_scanline;
 		}
 	} else if (mng->pixel == 3) {
-		for(i=0;i<mng->height;++i) {
+		for (i = 0; i < mng->height; ++i) {
 			if (p0[0] != p1[0] || p0[1] != p1[1] || p0[2] != p1[2])
 				return false;
 			p0 += mng->line;
 			p1 += img_scanline;
 		}
 	} else if (mng->pixel == 4) {
-		for(i=0;i<mng->height;++i) {
+		for (i = 0; i < mng->height; ++i) {
 			if (p0[0] != p1[0] || p0[1] != p1[1] || p0[2] != p1[2] || p0[3] != p1[3])
 				return false;
 			p0 += mng->line;
@@ -296,12 +296,12 @@ static void mng_write_store(adv_mng_write* mng, unsigned char* img_ptr, unsigned
 
 	if (pal_size) {
 		memcpy(mng->pal_ptr, pal_ptr, pal_size);
-		memset(mng->pal_ptr + pal_size, 0, 256*3 - pal_size);
+		memset(mng->pal_ptr + pal_size, 0, 256 * 3 - pal_size);
 		if (pal_size > mng->pal_size)
 			mng->pal_size = pal_size;
 	}
 
-	for(i=0;i<mng->height;++i) {
+	for (i = 0; i < mng->height; ++i) {
 		memcpy(&mng->current_ptr[i * mng->line], &img_ptr[i * img_scanline], mng->width * mng->pixel);
 	}
 }
@@ -316,11 +316,11 @@ static void mng_write_first(adv_mng_write* mng, adv_fz* f, unsigned* fc)
 
 	if (mng->type == mng_std) {
 		be_uint16_write(defi + 0, 1); /* object id */
-		defi[2] = 0; /* visible */
-		defi[3] = 1; /* concrete */
-		if (mng->scroll_x!=0 || mng->scroll_y!=0) {
-			be_uint32_write(defi + 4, - mng->scroll_x);
-			be_uint32_write(defi + 8, - mng->scroll_y);
+		defi[2] = 0;                  /* visible */
+		defi[3] = 1;                  /* concrete */
+		if (mng->scroll_x != 0 || mng->scroll_y != 0) {
+			be_uint32_write(defi + 4, -mng->scroll_x);
+			be_uint32_write(defi + 8, -mng->scroll_y);
 			defi_size = 12;
 		} else
 			defi_size = 4;
@@ -337,10 +337,10 @@ static void mng_write_first(adv_mng_write* mng, adv_fz* f, unsigned* fc)
 	else if (mng->pixel == 3)
 		ihdr[9] = 2; /* color type */
 	else if (mng->pixel == 4)
-		ihdr[9] = 6; /* color type */
-	ihdr[10] = 0; /* compression */
-	ihdr[11] = 0; /* filter */
-	ihdr[12] = 0; /* interlace */
+		ihdr[9] = 6;  /* color type */
+	ihdr[10] = 0;         /* compression */
+	ihdr[11] = 0;         /* filter */
+	ihdr[12] = 0;         /* interlace */
 
 	if (adv_png_write_chunk(f, ADV_PNG_CN_IHDR, ihdr, sizeof(ihdr), fc) != 0) {
 		throw_png_error();
@@ -367,15 +367,15 @@ static void mng_write_move(adv_mng_write* mng, adv_fz* f, unsigned* fc, int shif
 {
 	unsigned char move[13];
 
-	if (shift_x!=0 || shift_y!=0) {
+	if (shift_x != 0 || shift_y != 0) {
 
 		be_uint16_write(move + 0, 1); /* id 1 */
 		be_uint16_write(move + 2, 1); /* id 1 */
-		move[4] = 1; /* adding */
-		be_uint32_write(move + 5, - shift_x);
-		be_uint32_write(move + 9, - shift_y);
+		move[4] = 1;                  /* adding */
+		be_uint32_write(move + 5, -shift_x);
+		be_uint32_write(move + 9, -shift_y);
 
-		if (adv_png_write_chunk(f, ADV_MNG_CN_MOVE, move, sizeof(move), fc)!=0) {
+		if (adv_png_write_chunk(f, ADV_MNG_CN_MOVE, move, sizeof(move), fc) != 0) {
 			throw_png_error();
 		}
 	}
@@ -440,8 +440,8 @@ static void mng_write_move(adv_mng_write* mng, adv_fz* f, unsigned* fc, int shif
 #define MNG_CHOICE_MARGIN 10
 
 enum mng_choice_t {
-	mng_choice_both, /**< The test is not decisive, compress both. */
-	mng_choice_delta, /**< Compress only the delta image. */
+	mng_choice_both,   /**< The test is not decisive, compress both. */
+	mng_choice_delta,  /**< Compress only the delta image. */
 	mng_choice_replace /**< Compress only the replacement image. */
 };
 
@@ -570,7 +570,7 @@ static void mng_write_delta_image(adv_mng_write* mng, adv_fz* f, unsigned* fc, u
 	}
 
 	be_uint16_write(dhdr + 0, 1); /* object id */
-	dhdr[2] = 1; /* png image */
+	dhdr[2] = 1;                  /* png image */
 	if (changed) {
 		if (use_delta) {
 			dhdr[3] = 1; /* block pixel addition */
@@ -635,7 +635,7 @@ static void mng_write_base_image(adv_mng_write* mng, adv_fz* f, unsigned* fc, un
 	unsigned z_r_size;
 
 	pal_r_ptr = data_dup(pal_ptr, pal_size);
-        pal_r_size = pal_size;
+	pal_r_size = pal_size;
 
 	png_compress(mng->level, z_r_ptr, z_r_size, img_ptr, img_scanline, mng->pixel, 0, 0, mng->width, mng->height);
 
@@ -707,7 +707,7 @@ static void mng_write_image_setup(adv_mng_write* mng, adv_fz* f, unsigned width,
 			else
 				mng->pixel = 3;
 			break;
-		default:
+		default :
 			mng->pixel = pixel;
 			break;
 		}
@@ -772,14 +772,14 @@ void mng_write_image(adv_mng_write* mng, adv_fz* f, unsigned* fc, unsigned width
 		if (!mng->reduce) {
 			mng_write_image_raw(mng, f, fc, width, height, pixel, img_ptr, img_scanline, 0, 0, shift_x, shift_y);
 		} else {
-			unsigned char ovr_ptr[256*3];
+			unsigned char ovr_ptr[256 * 3];
 			data_ptr new_ptr;
 			unsigned new_scanline;
 
 			if (!mng_write_reduce(mng, new_ptr, new_scanline, ovr_ptr, img_ptr, img_scanline)) {
 				throw error_unsupported() << "Color reduction failed";
 			} else {
-				mng_write_image_raw(mng, f, fc, width, height, 1, new_ptr, new_scanline, ovr_ptr, 256*3, shift_x, shift_y);
+				mng_write_image_raw(mng, f, fc, width, height, 1, new_ptr, new_scanline, ovr_ptr, 256 * 3, shift_x, shift_y);
 
 				// update the last palette used
 				memcpy(mng->pal_ptr, ovr_ptr, sizeof(mng->pal_ptr));
@@ -794,7 +794,7 @@ void mng_write_image(adv_mng_write* mng, adv_fz* f, unsigned* fc, unsigned width
 		mng_write_image_raw(mng, f, fc, width, height, pixel, img_ptr, img_scanline, 0, 0, shift_x, shift_y);
 	} else {
 		throw error_unsupported() << "Unsupported bit depth";
-	} 
+	}
 }
 
 void mng_write_frame(adv_mng_write* mng, adv_fz* f, unsigned* fc, unsigned tick)
@@ -822,7 +822,6 @@ void mng_write_frame(adv_mng_write* mng, adv_fz* f, unsigned* fc, unsigned tick)
 		throw_png_error();
 	}
 }
-
 
 void mng_write_footer(adv_mng_write* mng, adv_fz* f, unsigned* fc)
 {
@@ -858,3 +857,4 @@ adv_bool mng_write_has_header(adv_mng_write* mng)
 {
 	return mng->header_written;
 }
+
