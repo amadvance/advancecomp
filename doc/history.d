@@ -1,6 +1,21 @@
 Name
 	advcomp - History For AdvanceCOMP
 
+AdvanceCOMP Version 3.0 (WIP)
+	) Faster advmng recompression. A fast compression test chooses between
+		the delta and the replacement image of each frame, avoiding in most
+		cases to compress both, and almost halving the compression time.
+	) Faster advmng scroll detection using SSE2 and NEON.
+	) Fixed advmng scroll detection for RGBA images.
+	) Fixed reading of MNG files with a scrolling area larger than the
+		frame, rejected with an "Invalid move" error since version 2.4.
+	) Added a new advdef --keep-timestamp option [squeeze69].
+	) Added support for grayscale PNG images, with and without
+		alpha [Wolf].
+	) Update zopfli to 1.0.3 and to its most recent commit ccf9f05.
+	) Fixed a misaligned memory access in zopfli.
+	) Build with -O3 if supported by the compiler.
+
 AdvanceCOMP Version 2.6 2023/10
 	) Update libdeflate to 1.19 [Darik Horn]
 
