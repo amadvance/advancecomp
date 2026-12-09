@@ -36,6 +36,10 @@ install-sh
 missing
 stamp-h1
 .dirstamp
+config.guess~
+config.sub~
+configure~
+install-sh~
 
 # projects
 *.dst
@@ -44,4 +48,3 @@ stamp-h1
 # others
 resource/
 archive/
-
