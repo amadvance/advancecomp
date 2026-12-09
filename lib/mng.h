@@ -37,9 +37,11 @@
 
 #include "png.h"
 
+/* *INDENT-OFF* */
 #ifdef __cplusplus
 extern "C" {
 #endif
+/* *INDENT-ON* */
 
 /** \name ADV_MNG_CHUNK */
 /*@{*/
@@ -125,9 +127,11 @@ unsigned adv_mng_height_get(adv_mng* mng);
 
 /*@}*/
 
+/* *INDENT-OFF* */
 #ifdef __cplusplus
 }
 #endif
+/* *INDENT-ON* */
 
 #endif
 

@@ -39,9 +39,11 @@
 
 #include "extra.h"
 
+/* *INDENT-OFF* */
 #ifdef __cplusplus
 extern "C" {
 #endif
+/* *INDENT-ON* */
 
 /** \addtogroup Error */
 /*@{*/
@@ -57,9 +59,11 @@ void error_nolog_set(const char* error, ...) __attribute__((format(printf, 1, 2)
 
 /*@}*/
 
+/* *INDENT-OFF* */
 #ifdef __cplusplus
 }
 #endif
+/* *INDENT-ON* */
 
 #endif
 

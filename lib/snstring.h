@@ -37,9 +37,11 @@
 
 #include "extra.h"
 
+/* *INDENT-OFF* */
 #ifdef __cplusplus
 extern "C" {
 #endif
+/* *INDENT-ON* */
 
 /** \addtogroup SafeString */
 /*@{*/
@@ -56,9 +58,11 @@ adv_bool sglob(const char* s, const char* glob);
 
 /*@}*/
 
+/* *INDENT-OFF* */
 #ifdef __cplusplus
 }
 #endif
+/* *INDENT-ON* */
 
 #endif
 

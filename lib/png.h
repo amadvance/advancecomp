@@ -38,9 +38,11 @@
 #include "extra.h"
 #include "fz.h"
 
+/* *INDENT-OFF* */
 #ifdef __cplusplus
 extern "C" {
 #endif
+/* *INDENT-ON* */
 
 /** \name PNG_CHUNK */
 /*@{*/
@@ -137,9 +139,11 @@ adv_error adv_png_write_rns(
 
 /*@}*/
 
+/* *INDENT-OFF* */
 #ifdef __cplusplus
 };
 #endif
+/* *INDENT-ON* */
 
 #endif
 

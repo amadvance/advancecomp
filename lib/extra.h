@@ -29,17 +29,20 @@
  */
 
 /** \file
- * Extra types.
+ * Extra types and helpers.
  */
 
 #ifndef __EXTRA_H
 #define __EXTRA_H
 
 #include <stdint.h>
+#include <limits.h>
 
+/* *INDENT-OFF* */
 #ifdef __cplusplus
 extern "C" {
 #endif
+/* *INDENT-ON* */
 
 /***************************************************************************/
 /* Types */
@@ -109,9 +112,25 @@ static inline void* ALIGN_PTR(void* v, unsigned a)
 
 /*@}*/
 
+/**
+ * Return from the caller when two values differ.
+ * The operands may be evaluated twice.
+ */
+#define COMPARE_RETURN(a, b) \
+	do { \
+		if ((a) < (b)) { \
+			return -1; \
+		} \
+		if ((a) > (b)) { \
+			return 1; \
+		} \
+	} while (0)
+
+/* *INDENT-OFF* */
 #ifdef __cplusplus
 }
 #endif
+/* *INDENT-ON* */
 
 #endif
 

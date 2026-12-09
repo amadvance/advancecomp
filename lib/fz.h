@@ -41,9 +41,11 @@
 
 #include <stdio.h>
 
+/* *INDENT-OFF* */
 #ifdef __cplusplus
 extern "C" {
 #endif
+/* *INDENT-ON* */
 
 /**
  * Types of files supported.
@@ -105,9 +107,11 @@ int fzflush(adv_fz* f);
 
 /*@}*/
 
+/* *INDENT-OFF* */
 #ifdef __cplusplus
 }
 #endif
+/* *INDENT-ON* */
 
 #endif
 
