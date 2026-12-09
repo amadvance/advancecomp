@@ -199,13 +199,9 @@ static unsigned compare_shift(int x, int y, unsigned width, unsigned height, uns
 	else
 		p0 += y * line;
 
-	if (pixel == 1) {
-		count = compare_line(dx, dy, p0, p1, line);
-	} else {
-		/* the exact number of equal pixels isn't really required, the */
-		/* number of equal channels also works well */
-		count = compare_line(dx*3, dy, p0, p1, line) / 3;
-	}
+	/* the exact number of equal pixels isn't really required, the */
+	/* number of equal channels also works well */
+	count = compare_line(dx * pixel, dy, p0, p1, line) / pixel;
 
 	return count;
 }
