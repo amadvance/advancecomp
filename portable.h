@@ -21,9 +21,11 @@
 #ifndef __PORTABLE_H
 #define __PORTABLE_H
 
+/* *INDENT-OFF* */
 #ifdef __cplusplus
 extern "C" {
 #endif
+/* *INDENT-ON* */
 
 #if HAVE_CONFIG_H
 #include "config.h" /* Use " to include first in the same directory of this file */
@@ -110,10 +112,10 @@ extern int optind, opterr, optopt;
 
 #if defined(__MSDOS__) || defined(__WIN32__)
 #define HAVE_LONG_FNAME 0
-#define DIR_SEP         ';'
+#define DIR_SEP ';'
 #else
 #define HAVE_LONG_FNAME 1
-#define DIR_SEP         ':'
+#define DIR_SEP ':'
 #endif
 
 #if defined(__WIN32__)
@@ -123,10 +125,10 @@ extern int optind, opterr, optopt;
 #endif
 
 #if defined(__WIN32__)
-#define HAVE_SIGHUP  0
+#define HAVE_SIGHUP 0
 #define HAVE_SIGQUIT 0
 #else
-#define HAVE_SIGHUP  1
+#define HAVE_SIGHUP 1
 #define HAVE_SIGQUIT 1
 #endif
 
@@ -162,9 +164,11 @@ int rpl_fseeko(FILE* f, off64_t offset, int origin);
 #define ftello ftell
 #endif
 
+/* *INDENT-OFF* */
 #ifdef __cplusplus
 }
 #endif
+/* *INDENT-ON* */
 
 #endif
 

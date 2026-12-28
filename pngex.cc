@@ -158,7 +158,7 @@ void png_compress_palette_delta(data_ptr& out_ptr, unsigned& out_size, const uns
 		while (j < pal_size && (j >= prev_size || prev_ptr[j] != pal_ptr[j] || prev_ptr[j + 1] != pal_ptr[j + 1] || prev_ptr[j + 2] != pal_ptr[j + 2]))
 			j += 3;
 
-		dst_ptr[dst_size++] = i / 3;       /* first index */
+		dst_ptr[dst_size++] = i / 3; /* first index */
 		dst_ptr[dst_size++] = (j / 3) - 1; /* last index */
 
 		while (i < j) {

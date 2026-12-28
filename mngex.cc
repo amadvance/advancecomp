@@ -156,35 +156,35 @@ void mng_write_header(adv_mng_write* mng, adv_fz* f, unsigned* fc, unsigned widt
 	switch (mng->type) {
 	case mng_vlc :
 		simplicity = (1 << 0) /* Enable flags */
-			| (1 << 6);   /* Enable flags */
+			| (1 << 6); /* Enable flags */
 		break;
 	case mng_lc :
 		simplicity = (1 << 0) /* Enable flags */
-			| (1 << 1)    /* Basic features */
-			| (1 << 6);   /* Enable flags */
+			| (1 << 1) /* Basic features */
+			| (1 << 6); /* Enable flags */
 		break;
 	default :
 	case mng_std :
 		simplicity = (1 << 0) /* Enable flags */
-			| (1 << 1)    /* Basic features */
-			| (1 << 2)    /* Extended features */
-			| (1 << 5)    /* Delta PNG */
-			| (1 << 6)    /* Enable flags */
-			| (1 << 9);   /* Object buffers must be stored */
+			| (1 << 1) /* Basic features */
+			| (1 << 2) /* Extended features */
+			| (1 << 5) /* Delta PNG */
+			| (1 << 6) /* Enable flags */
+			| (1 << 9); /* Object buffers must be stored */
 		break;
 	}
 
 	if (alpha) {
 		simplicity |= (1 << 3) /* Internal transparency */
-			| (1 << 8);    /* Semi-transparency */
+			| (1 << 8); /* Semi-transparency */
 	}
 
-	be_uint32_write(mhdr + 0, width);       /* width */
-	be_uint32_write(mhdr + 4, height);      /* height */
-	be_uint32_write(mhdr + 8, frequency);   /* ticks per second */
-	be_uint32_write(mhdr + 12, 0);          /* nominal layer count */
-	be_uint32_write(mhdr + 16, 0);          /* nominal frame count */
-	be_uint32_write(mhdr + 20, 0);          /* nominal play time */
+	be_uint32_write(mhdr + 0, width); /* width */
+	be_uint32_write(mhdr + 4, height); /* height */
+	be_uint32_write(mhdr + 8, frequency); /* ticks per second */
+	be_uint32_write(mhdr + 12, 0); /* nominal layer count */
+	be_uint32_write(mhdr + 16, 0); /* nominal frame count */
+	be_uint32_write(mhdr + 20, 0); /* nominal play time */
 	be_uint32_write(mhdr + 24, simplicity); /* simplicity profile */
 
 	if (adv_png_write_chunk(f, ADV_MNG_CN_MHDR, mhdr, sizeof(mhdr), fc) != 0) {
@@ -316,8 +316,8 @@ static void mng_write_first(adv_mng_write* mng, adv_fz* f, unsigned* fc)
 
 	if (mng->type == mng_std) {
 		be_uint16_write(defi + 0, 1); /* object id */
-		defi[2] = 0;                  /* visible */
-		defi[3] = 1;                  /* concrete */
+		defi[2] = 0; /* visible */
+		defi[3] = 1; /* concrete */
 		if (mng->scroll_x != 0 || mng->scroll_y != 0) {
 			be_uint32_write(defi + 4, -mng->scroll_x);
 			be_uint32_write(defi + 8, -mng->scroll_y);
@@ -337,10 +337,10 @@ static void mng_write_first(adv_mng_write* mng, adv_fz* f, unsigned* fc)
 	else if (mng->pixel == 3)
 		ihdr[9] = 2; /* color type */
 	else if (mng->pixel == 4)
-		ihdr[9] = 6;  /* color type */
-	ihdr[10] = 0;         /* compression */
-	ihdr[11] = 0;         /* filter */
-	ihdr[12] = 0;         /* interlace */
+		ihdr[9] = 6; /* color type */
+	ihdr[10] = 0; /* compression */
+	ihdr[11] = 0; /* filter */
+	ihdr[12] = 0; /* interlace */
 
 	if (adv_png_write_chunk(f, ADV_PNG_CN_IHDR, ihdr, sizeof(ihdr), fc) != 0) {
 		throw_png_error();
@@ -371,7 +371,7 @@ static void mng_write_move(adv_mng_write* mng, adv_fz* f, unsigned* fc, int shif
 
 		be_uint16_write(move + 0, 1); /* id 1 */
 		be_uint16_write(move + 2, 1); /* id 1 */
-		move[4] = 1;                  /* adding */
+		move[4] = 1; /* adding */
 		be_uint32_write(move + 5, -shift_x);
 		be_uint32_write(move + 9, -shift_y);
 
@@ -440,8 +440,8 @@ static void mng_write_move(adv_mng_write* mng, adv_fz* f, unsigned* fc, int shif
 #define MNG_CHOICE_MARGIN 10
 
 enum mng_choice_t {
-	mng_choice_both,   /**< The test is not decisive, compress both. */
-	mng_choice_delta,  /**< Compress only the delta image. */
+	mng_choice_both, /**< The test is not decisive, compress both. */
+	mng_choice_delta, /**< Compress only the delta image. */
 	mng_choice_replace /**< Compress only the replacement image. */
 };
 
@@ -570,7 +570,7 @@ static void mng_write_delta_image(adv_mng_write* mng, adv_fz* f, unsigned* fc, u
 	}
 
 	be_uint16_write(dhdr + 0, 1); /* object id */
-	dhdr[2] = 1;                  /* png image */
+	dhdr[2] = 1; /* png image */
 	if (changed) {
 		if (use_delta) {
 			dhdr[3] = 1; /* block pixel addition */

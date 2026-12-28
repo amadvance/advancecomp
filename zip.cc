@@ -154,13 +154,13 @@ void time2zip(time_t tod, unsigned& date, unsigned& time)
 {
 	struct tm* tm = gmtime(&tod);
 	assert(tm);
-	unsigned day = tm->tm_mday;       // 1-31
-	unsigned mon = tm->tm_mon + 1;    // 1-12
+	unsigned day = tm->tm_mday; // 1-31
+	unsigned mon = tm->tm_mon + 1; // 1-12
 	unsigned year = tm->tm_year - 80; // since 1980
 	date = (day & 0x1F) | ((mon & 0xF) << 5) | ((year & 0x7F) << 9);
 	unsigned sec = tm->tm_sec / 2; // 0-29, double to get real seconds
-	unsigned min = tm->tm_min;     // 0-59
-	unsigned hour = tm->tm_hour;   // 0-23
+	unsigned min = tm->tm_min; // 0-59
+	unsigned hour = tm->tm_hour; // 0-23
 	time = (sec & 0x1F) | ((min & 0x3F) << 5) | ((hour & 0x1F) << 11);
 }
 
@@ -171,12 +171,12 @@ time_t zip2time(unsigned date, unsigned time)
 	// reset all entry
 	memset(&tm, 0, sizeof(tm));
 	// set know entry
-	tm.tm_mday = date & 0x1F;               // 1-31
-	tm.tm_mon = ((date >> 5) & 0xF) - 1;    // 0-11
+	tm.tm_mday = date & 0x1F; // 1-31
+	tm.tm_mon = ((date >> 5) & 0xF) - 1; // 0-11
 	tm.tm_year = ((date >> 9) & 0x7f) + 80; // since 1900
-	tm.tm_sec = (time & 0x1F) * 2;          // 0-59
-	tm.tm_min = (time >> 5) & 0x3F;         // 0-59
-	tm.tm_hour = (time >> 11) & 0x1F;       // 0-23
+	tm.tm_sec = (time & 0x1F) * 2; // 0-59
+	tm.tm_min = (time >> 5) & 0x3F; // 0-59
+	tm.tm_hour = (time >> 11) & 0x1F; // 0-23
 	return mktime(&tm);
 }
 
