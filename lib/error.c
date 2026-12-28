@@ -167,6 +167,33 @@ void error_unsupported_set(const char* text, ...)
 }
 
 /**
+ * Report an error to the caller, or set it as the last error.
+ * This function allows to report errors from a secondary thread, because with
+ * a not null pointer the global error description and the log are not used.
+ * \param error Where to put the description. If 0 the error_set() function is called.
+ * \param text Constant description. It must be always valid, because only the pointer is stored.
+ */
+void error_set_r(const char** error, const char* text)
+{
+	if (error)
+		*error = text;
+	else
+		error_set("%s", text);
+}
+
+/**
+ * Like error_set_r(), but for an unsupported feature.
+ * If the pointer is 0 the error_unsupported_set() function is called.
+ */
+void error_unsupported_set_r(const char** error, const char* text)
+{
+	if (error)
+		*error = text;
+	else
+		error_unsupported_set("%s", text);
+}
+
+/**
  * Check if a unsupported feature is found.
  * This function can be called only if another function returns with error.
  * \return

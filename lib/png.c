@@ -45,22 +45,23 @@ static unsigned char PNG_Signature[] = "\x89\x50\x4E\x47\x0D\x0A\x1A\x0A";
  * \param data Where to put the allocated data of the chunk.
  * \param size Where to put the size of the chunk.
  * \param type Where to put the type of the chunk.
+ * \param error Where to put the error description. If 0 the error is reported with error_set().
  */
-adv_error adv_png_read_chunk(adv_fz* f, unsigned char** data, unsigned* size, unsigned* type)
+adv_error adv_png_read_chunk_r(adv_fz* f, unsigned char** data, unsigned* size, unsigned* type, const char** error)
 {
 	unsigned char cl[4];
 	unsigned char ct[4];
 	unsigned char cc[4];
 
 	if (fzread(cl, 4, 1, f) != 1) {
-		error_set("Error reading the chunk size");
+		error_set_r(error, "Error reading the chunk size");
 		goto err;
 	}
 
 	*size = be_uint32_read(cl);
 
 	if (fzread(ct, 4, 1, f) != 1) {
-		error_set("Error reading the chunk type");
+		error_set_r(error, "Error reading the chunk type");
 		goto err;
 	}
 
@@ -69,12 +70,12 @@ adv_error adv_png_read_chunk(adv_fz* f, unsigned char** data, unsigned* size, un
 	if (*size) {
 		*data = malloc(*size);
 		if (!*data) {
-			error_set("Low memory");
+			error_set_r(error, "Low memory");
 			goto err;
 		}
 
 		if (fzread(*data, *size, 1, f) != 1) {
-			error_set("Error reading the chunk data");
+			error_set_r(error, "Error reading the chunk data");
 			goto err_data;
 		}
 	} else {
@@ -82,7 +83,7 @@ adv_error adv_png_read_chunk(adv_fz* f, unsigned char** data, unsigned* size, un
 	}
 
 	if (fzread(cc, 4, 1, f) != 1) {
-		error_set("Error reading the chunk crc");
+		error_set_r(error, "Error reading the chunk crc");
 		goto err_data;
 	}
 
@@ -91,6 +92,14 @@ err_data:
 	free(*data);
 err:
 	return -1;
+}
+
+/**
+ * Like adv_png_read_chunk_r(), reporting the errors with error_set().
+ */
+adv_error adv_png_read_chunk(adv_fz* f, unsigned char** data, unsigned* size, unsigned* type)
+{
+	return adv_png_read_chunk_r(f, data, size, type, 0);
 }
 
 /**
@@ -531,8 +540,9 @@ void adv_png_unfilter_32(unsigned width, unsigned height, unsigned char* p, unsi
  * \param data Pointer at the first chunk to analyze. This chunk is not deallocated.
  * \param data_size Size of the data chunk.
  * \param type Type of the data chunk.
+ * \param error Where to put the error description. If 0 the error is reported with error_set().
  */
-adv_error adv_png_read_iend(adv_fz* f, const unsigned char* data, unsigned data_size, unsigned type)
+adv_error adv_png_read_iend_r(adv_fz* f, const unsigned char* data, unsigned data_size, unsigned type, const char** error)
 {
 	if (type == ADV_PNG_CN_IEND)
 		return 0;
@@ -541,7 +551,10 @@ adv_error adv_png_read_iend(adv_fz* f, const unsigned char* data, unsigned data_
 	if ((type & 0x20000000) == 0) {
 		char buf[4];
 		be_uint32_write(buf, type);
-		error_unsupported_set("Unsupported critical chunk '%c%c%c%c'", buf[0], buf[1], buf[2], buf[3]);
+		if (error)
+			*error = "Unsupported critical chunk";
+		else
+			error_unsupported_set("Unsupported critical chunk '%c%c%c%c'", buf[0], buf[1], buf[2], buf[3]);
 		return -1;
 	}
 
@@ -550,7 +563,7 @@ adv_error adv_png_read_iend(adv_fz* f, const unsigned char* data, unsigned data_
 		unsigned ptr_size;
 
 		/* read next */
-		if (adv_png_read_chunk(f, &ptr, &ptr_size, &type) != 0) {
+		if (adv_png_read_chunk_r(f, &ptr, &ptr_size, &type, error) != 0) {
 			return -1;
 		}
 
@@ -563,12 +576,23 @@ adv_error adv_png_read_iend(adv_fz* f, const unsigned char* data, unsigned data_
 		if ((type & 0x20000000) == 0) {
 			char buf[4];
 			be_uint32_write(buf, type);
-			error_unsupported_set("Unsupported critical chunk '%c%c%c%c'", buf[0], buf[1], buf[2], buf[3]);
+			if (error)
+				*error = "Unsupported critical chunk";
+			else
+				error_unsupported_set("Unsupported critical chunk '%c%c%c%c'", buf[0], buf[1], buf[2], buf[3]);
 			return -1;
 		}
 	}
 
 	return 0;
+}
+
+/**
+ * Like adv_png_read_iend_r(), reporting the errors with error_set().
+ */
+adv_error adv_png_read_iend(adv_fz* f, const unsigned char* data, unsigned data_size, unsigned type)
+{
+	return adv_png_read_iend_r(f, data, data_size, type, 0);
 }
 
 /**

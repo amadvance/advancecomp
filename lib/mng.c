@@ -41,25 +41,30 @@
 
 static unsigned char MNG_Signature[] = "\x8A\x4D\x4E\x47\x0D\x0A\x1A\x0A";
 
+static adv_error mng_read_signature(adv_fz* f, const char** error)
+{
+	unsigned char signature[8];
+
+	if (fzread(signature, 8, 1, f) != 1) {
+		error_set_r(error, "Error reading the signature");
+		return -1;
+	}
+
+	if (memcmp(signature, MNG_Signature, 8) != 0) {
+		error_set_r(error, "Invalid MNG signature");
+		return -1;
+	}
+
+	return 0;
+}
+
 /**
  * Read the MNG file signature.
  * \param f File to read.
  */
 adv_error adv_mng_read_signature(adv_fz* f)
 {
-	unsigned char signature[8];
-
-	if (fzread(signature, 8, 1, f) != 1) {
-		error_set("Error reading the signature");
-		return -1;
-	}
-
-	if (memcmp(signature, MNG_Signature, 8) != 0) {
-		error_set("Invalid MNG signature");
-		return -1;
-	}
-
-	return 0;
+	return mng_read_signature(f, 0);
 }
 
 /**
@@ -103,7 +108,7 @@ static adv_error mng_check_position(adv_mng* mng)
 	return 0;
 }
 
-static adv_error mng_read_ihdr(adv_mng* mng, adv_fz* f, const unsigned char* ihdr, unsigned ihdr_size)
+static adv_error mng_read_ihdr(adv_mng* mng, adv_fz* f, const unsigned char* ihdr, unsigned ihdr_size, const char** error)
 {
 	unsigned type;
 	unsigned char* data;
@@ -112,7 +117,7 @@ static adv_error mng_read_ihdr(adv_mng* mng, adv_fz* f, const unsigned char* ihd
 	unsigned bit_per_pixel;
 
 	if (ihdr_size != 13) {
-		error_set("Invalid IHDR size");
+		error_set_r(error, "Invalid IHDR size");
 		goto err;
 	}
 
@@ -122,7 +127,7 @@ static adv_error mng_read_ihdr(adv_mng* mng, adv_fz* f, const unsigned char* ihd
 	/* here the size of the working area is known, and it's possible */
 	/* to fully check the position set by DEFI, see mng_read_defi() */
 	if (mng_check_position(mng) != 0) {
-		error_set("Frame not complete");
+		error_set_r(error, "Frame not complete");
 		goto err;
 	}
 
@@ -139,31 +144,31 @@ static adv_error mng_read_ihdr(adv_mng* mng, adv_fz* f, const unsigned char* ihd
 		mng->pixel = 4;
 		bit_per_pixel = 8;
 	} else {
-		error_unsupported_set("Unsupported bit depth/color type combination");
+		error_unsupported_set_r(error, "Unsupported bit depth/color type combination");
 		goto err;
 	}
 	if (ihdr[10] != 0) { /* compression */
-		error_unsupported_set("Unsupported compression type");
+		error_unsupported_set_r(error, "Unsupported compression type");
 		goto err;
 	}
 	if (ihdr[11] != 0) { /* filter */
-		error_unsupported_set("unsupported Filter type");
+		error_unsupported_set_r(error, "unsupported Filter type");
 		goto err;
 	}
 	if (ihdr[12] != 0) { /* interlace */
-		error_unsupported_set("Unsupported interlace type");
+		error_unsupported_set_r(error, "Unsupported interlace type");
 		goto err;
 	}
 
 	if (!mng->dat_ptr) {
 		if (UINT_MUL_OVERFLOW(mng->dat_width, mng->pixel)) {
-			error_unsupported_set("Invalid size");
+			error_unsupported_set_r(error, "Invalid size");
 			goto err;
 		}
 		mng->dat_line = mng->dat_width * mng->pixel + 1; /* +1 for the filter byte */
 
 		if (mng->dat_line == 0 || UINT_MUL_OVERFLOW(mng->dat_height, mng->dat_line)) {
-			error_unsupported_set("Invalid size");
+			error_unsupported_set_r(error, "Invalid size");
 			goto err;
 		}
 		mng->dat_size = mng->dat_height * mng->dat_line;
@@ -172,22 +177,22 @@ static adv_error mng_read_ihdr(adv_mng* mng, adv_fz* f, const unsigned char* ihd
 	} else {
 		if (mng->dat_line != mng->dat_width * mng->pixel + 1
 			|| mng->dat_size != mng->dat_height * mng->dat_line) {
-			error_unsupported_set("Unsupported size change");
+			error_unsupported_set_r(error, "Unsupported size change");
 			goto err;
 		}
 	}
 
 	if (mng->pixel == 1) {
-		if (adv_png_read_chunk(f, &data, &size, &type) != 0)
+		if (adv_png_read_chunk_r(f, &data, &size, &type, error) != 0)
 			goto err;
 
 		if (type != ADV_PNG_CN_PLTE) {
-			error_set("Missing PLTE chunk");
+			error_set_r(error, "Missing PLTE chunk");
 			goto err_data;
 		}
 
 		if (size % 3 != 0 || size / 3 > 256) {
-			error_set("Invalid palette size in PLTE chunk");
+			error_set_r(error, "Invalid palette size in PLTE chunk");
 			goto err_data;
 		}
 
@@ -199,11 +204,11 @@ static adv_error mng_read_ihdr(adv_mng* mng, adv_fz* f, const unsigned char* ihd
 		mng->pal_size = 0;
 	}
 
-	if (adv_png_read_chunk(f, &data, &size, &type) != 0)
+	if (adv_png_read_chunk_r(f, &data, &size, &type, error) != 0)
 		goto err;
 
 	if (type != ADV_PNG_CN_IDAT) {
-		error_set("Missing IDAT chunk");
+		error_set_r(error, "Missing IDAT chunk");
 		goto err_data;
 	}
 
@@ -211,7 +216,7 @@ static adv_error mng_read_ihdr(adv_mng* mng, adv_fz* f, const unsigned char* ihd
 		/* plain read */
 		dat_size = mng->dat_size;
 		if (uncompress(mng->dat_ptr, &dat_size, data, size) != Z_OK) {
-			error_set("Corrupt compressed data");
+			error_set_r(error, "Corrupt compressed data");
 			goto err_data;
 		}
 	} else {
@@ -230,13 +235,13 @@ static adv_error mng_read_ihdr(adv_mng* mng, adv_fz* f, const unsigned char* ihd
 		buf_size = buf_expected;
 		if (uncompress(buf_ptr, &buf_size, data, size) != Z_OK) {
 			free(buf_ptr);
-			error_set("Corrupt compressed data");
+			error_set_r(error, "Corrupt compressed data");
 			goto err_data;
 		}
 
 		if (buf_size != buf_expected) {
 			free(buf_ptr);
-			error_set("Corrupt compressed data");
+			error_set_r(error, "Corrupt compressed data");
 			goto err_data;
 		}
 
@@ -314,7 +319,7 @@ static adv_error mng_read_ihdr(adv_mng* mng, adv_fz* f, const unsigned char* ihd
 	free(data);
 
 	if (dat_size != mng->dat_size) {
-		error_set("Corrupt compressed data");
+		error_set_r(error, "Corrupt compressed data");
 		goto err;
 	}
 
@@ -325,10 +330,10 @@ static adv_error mng_read_ihdr(adv_mng* mng, adv_fz* f, const unsigned char* ihd
 	else if (mng->pixel == 4)
 		adv_png_unfilter_32(mng->dat_width * mng->pixel, mng->dat_height, mng->dat_ptr, mng->dat_line);
 
-	if (adv_png_read_chunk(f, &data, &size, &type) != 0)
+	if (adv_png_read_chunk_r(f, &data, &size, &type, error) != 0)
 		goto err;
 
-	if (adv_png_read_iend(f, data, size, type) != 0)
+	if (adv_png_read_iend_r(f, data, size, type, error) != 0)
 		goto err_data;
 
 	free(data);
@@ -341,26 +346,26 @@ err:
 	return -1;
 }
 
-static adv_error mng_read_defi(adv_mng* mng, unsigned char* defi, unsigned defi_size)
+static adv_error mng_read_defi(adv_mng* mng, unsigned char* defi, unsigned defi_size, const char** error)
 {
 	unsigned id;
 
 	if (defi_size != 4 && defi_size != 12) {
-		error_unsupported_set("Unsupported DEFI size");
+		error_unsupported_set_r(error, "Unsupported DEFI size");
 		return -1;
 	}
 
 	id = be_uint16_read(defi + 0);
 	if (id != 1) {
-		error_unsupported_set("Unsupported id number in DEFI chunk");
+		error_unsupported_set_r(error, "Unsupported id number in DEFI chunk");
 		return -1;
 	}
 	if (defi[2] != 0) { /* visible */
-		error_unsupported_set("Unsupported visible type in DEFI chunk");
+		error_unsupported_set_r(error, "Unsupported visible type in DEFI chunk");
 		return -1;
 	}
 	if (defi[3] != 1) { /* concrete */
-		error_unsupported_set("Unsupported concrete type in DEFI chunk");
+		error_unsupported_set_r(error, "Unsupported concrete type in DEFI chunk");
 		return -1;
 	}
 
@@ -389,12 +394,12 @@ static adv_error mng_read_defi(adv_mng* mng, unsigned char* defi, unsigned defi_
 	 */
 	if (mng->dat_ptr) {
 		if (mng_check_position(mng) != 0) {
-			error_set("Invalid move");
+			error_set_r(error, "Invalid move");
 			return -1;
 		}
 	} else {
 		if (mng->dat_x < 0 || mng->dat_y < 0) {
-			error_set("Invalid move");
+			error_set_r(error, "Invalid move");
 			return -1;
 		}
 	}
@@ -402,26 +407,26 @@ static adv_error mng_read_defi(adv_mng* mng, unsigned char* defi, unsigned defi_
 	return 0;
 }
 
-static adv_error mng_read_move(adv_mng* mng, adv_fz* f, unsigned char* move, unsigned move_size)
+static adv_error mng_read_move(adv_mng* mng, adv_fz* f, unsigned char* move, unsigned move_size, const char** error)
 {
 	unsigned id;
 
 	(void)f;
 
 	if (move_size != 13) {
-		error_unsupported_set("Unsupported MOVE size in MOVE chunk");
+		error_unsupported_set_r(error, "Unsupported MOVE size in MOVE chunk");
 		return -1;
 	}
 
 	id = be_uint16_read(move + 0);
 	if (id != 1) {
-		error_unsupported_set("Unsupported id number in MOVE chunk");
+		error_unsupported_set_r(error, "Unsupported id number in MOVE chunk");
 		return -1;
 	}
 
 	id = be_uint16_read(move + 2);
 	if (id != 1) {
-		error_unsupported_set("Unsupported id number in MOVE chunk");
+		error_unsupported_set_r(error, "Unsupported id number in MOVE chunk");
 		return -1;
 	}
 
@@ -432,12 +437,12 @@ static adv_error mng_read_move(adv_mng* mng, adv_fz* f, unsigned char* move, uns
 		mng->dat_x += -(int)be_uint32_read(move + 5);
 		mng->dat_y += -(int)be_uint32_read(move + 9);
 	} else {
-		error_unsupported_set("Unsupported move type in MOVE chunk");
+		error_unsupported_set_r(error, "Unsupported move type in MOVE chunk");
 		return -1;
 	}
 
 	if (mng_check_position(mng) != 0) {
-		error_set("Invalid move");
+		error_set_r(error, "Invalid move");
 		return -1;
 	}
 
@@ -486,7 +491,7 @@ static int mng_delta_addition(adv_mng* mng, unsigned dlt_size, unsigned pos_x, u
 	return 0;
 }
 
-static adv_error mng_read_delta(adv_mng* mng, adv_fz* f, unsigned char* dhdr, unsigned dhdr_size)
+static adv_error mng_read_delta(adv_mng* mng, adv_fz* f, unsigned char* dhdr, unsigned dhdr_size, const char** error)
 {
 	unsigned type;
 	unsigned char* data;
@@ -499,29 +504,29 @@ static adv_error mng_read_delta(adv_mng* mng, adv_fz* f, unsigned char* dhdr, un
 	unsigned ope;
 
 	if (dhdr_size != 4 && dhdr_size != 12 && dhdr_size != 20) {
-		error_unsupported_set("Unsupported DHDR size");
+		error_unsupported_set_r(error, "Unsupported DHDR size");
 		goto err;
 	}
 
 	id = be_uint16_read(dhdr + 0);
 	if (id != 1) { /* object id 1 */
-		error_unsupported_set("Unsupported id number in DHDR chunk");
+		error_unsupported_set_r(error, "Unsupported id number in DHDR chunk");
 		goto err;
 	}
 
 	if (dhdr[2] != 1) { /* PNG stream without IHDR header */
-		error_unsupported_set("Unsupported delta type in DHDR chunk");
+		error_unsupported_set_r(error, "Unsupported delta type in DHDR chunk");
 		goto err;
 	}
 
 	ope = dhdr[3];
 	if (ope != 0 && ope != 1 && ope != 4 && ope != 7) {
-		error_unsupported_set("Unsupported delta operation in DHDR chunk");
+		error_unsupported_set_r(error, "Unsupported delta operation in DHDR chunk");
 		goto err;
 	}
 
 	if (!mng->dat_ptr) {
-		error_set("Invalid delta context in DHDR chunk");
+		error_set_r(error, "Invalid delta context in DHDR chunk");
 		goto err;
 	}
 
@@ -547,17 +552,17 @@ static adv_error mng_read_delta(adv_mng* mng, adv_fz* f, unsigned char* dhdr, un
 		pos_y = 0;
 	}
 
-	if (adv_png_read_chunk(f, &data, &size, &type) != 0)
+	if (adv_png_read_chunk_r(f, &data, &size, &type, error) != 0)
 		goto err;
 
 	if (type == ADV_PNG_CN_PLTE) {
 		if (mng->pixel != 1) {
-			error_set("Unexpected PLTE chunk");
+			error_set_r(error, "Unexpected PLTE chunk");
 			goto err_data;
 		}
 
 		if (size % 3 != 0 || size / 3 > 256) {
-			error_set("Invalid palette size");
+			error_set_r(error, "Invalid palette size");
 			goto err_data;
 		}
 
@@ -566,19 +571,19 @@ static adv_error mng_read_delta(adv_mng* mng, adv_fz* f, unsigned char* dhdr, un
 
 		free(data);
 
-		if (adv_png_read_chunk(f, &data, &size, &type) != 0)
+		if (adv_png_read_chunk_r(f, &data, &size, &type, error) != 0)
 			goto err;
 	}
 
 	if (type == ADV_MNG_CN_PPLT) {
 		unsigned i;
 		if (mng->pixel != 1) {
-			error_set("Unexpected PPLT chunk");
+			error_set_r(error, "Unexpected PPLT chunk");
 			goto err_data;
 		}
 
-		if (data[0] != 0) { /* RGB replacement */
-			error_set("Unsupported palette operation in PPLT chunk");
+		if (size < 1 || data[0] != 0) { /* RGB replacement */
+			error_set_r(error, "Unsupported palette operation in PPLT chunk");
 			goto err_data;
 		}
 
@@ -586,14 +591,14 @@ static adv_error mng_read_delta(adv_mng* mng, adv_fz* f, unsigned char* dhdr, un
 		while (i < size) {
 			unsigned v0, v1, delta_size;
 			if (i + 2 > size) {
-				error_set("Invalid palette size in PPLT chunk");
+				error_set_r(error, "Invalid palette size in PPLT chunk");
 				goto err_data;
 			}
 			v0 = data[i++];
 			v1 = data[i++];
 			delta_size = (v1 - v0 + 1) * 3;
-			if (i + delta_size > size) {
-				error_set("Invalid palette format in PPLT chunk");
+			if (v1 < v0 || i + delta_size > size) {
+				error_set_r(error, "Invalid palette format in PPLT chunk");
 				goto err_data;
 			}
 			memcpy(mng->pal_ptr + v0 * 3, data + i, delta_size);
@@ -602,7 +607,7 @@ static adv_error mng_read_delta(adv_mng* mng, adv_fz* f, unsigned char* dhdr, un
 
 		free(data);
 
-		if (adv_png_read_chunk(f, &data, &size, &type) != 0)
+		if (adv_png_read_chunk_r(f, &data, &size, &type, error) != 0)
 			goto err;
 	}
 
@@ -610,43 +615,43 @@ static adv_error mng_read_delta(adv_mng* mng, adv_fz* f, unsigned char* dhdr, un
 		unsigned long dlt_size;
 
 		if (pos_x + width > mng->dat_width || pos_y + height > mng->dat_height) {
-			error_set("Frame not complete in IDAT chunk");
+			error_set_r(error, "Frame not complete in IDAT chunk");
 			goto err_data;
 		}
 
 		dlt_size = mng->dlt_size;
 		if (uncompress(mng->dlt_ptr, &dlt_size, data, size) != Z_OK) {
-			error_set("Corrupt compressed data in IDAT chunk");
+			error_set_r(error, "Corrupt compressed data in IDAT chunk");
 			goto err_data;
 		}
 
 		if (ope == 0 || ope == 4) {
 			if (mng_delta_replacement(mng, dlt_size, pos_x, pos_y, width, height) != 0) {
-				error_unsupported_set("Invalid delta");
+				error_unsupported_set_r(error, "Invalid delta");
 				goto err_data;
 			}
 		} else if (ope == 1) {
 			if (mng_delta_addition(mng, dlt_size, pos_x, pos_y, width, height) != 0) {
-				error_unsupported_set("Invalid delta");
+				error_unsupported_set_r(error, "Invalid delta");
 				goto err_data;
 			}
 		} else {
-			error_unsupported_set("Unsupported delta operation");
+			error_unsupported_set_r(error, "Unsupported delta operation");
 			goto err_data;
 		}
 
 		free(data);
 
-		if (adv_png_read_chunk(f, &data, &size, &type) != 0)
+		if (adv_png_read_chunk_r(f, &data, &size, &type, error) != 0)
 			goto err;
 	} else {
 		if (ope != 7) {
-			error_unsupported_set("Unsupported delta operation");
+			error_unsupported_set_r(error, "Unsupported delta operation");
 			goto err_data;
 		}
 	}
 
-	if (adv_png_read_iend(f, data, size, type) != 0)
+	if (adv_png_read_iend_r(f, data, size, type, error) != 0)
 		goto err_data;
 
 	free(data);
@@ -702,7 +707,8 @@ static adv_error mng_read(
 	unsigned char** pal_ptr, unsigned* pal_size,
 	unsigned* tick,
 	adv_fz* f,
-	adv_bool own)
+	adv_bool own,
+	const char** error)
 {
 	unsigned type;
 	unsigned char* data;
@@ -714,28 +720,28 @@ static adv_error mng_read(
 	*tick = mng->frame_tick;
 
 	while (1) {
-		if (adv_png_read_chunk(f, &data, &size, &type) != 0)
+		if (adv_png_read_chunk_r(f, &data, &size, &type, error) != 0)
 			goto err;
 
 		switch (type) {
 		case ADV_MNG_CN_DEFI :
-			if (mng_read_defi(mng, data, size) != 0)
+			if (mng_read_defi(mng, data, size, error) != 0)
 				goto err_data;
 			free(data);
 			break;
 		case ADV_MNG_CN_MOVE :
-			if (mng_read_move(mng, f, data, size) != 0)
+			if (mng_read_move(mng, f, data, size, error) != 0)
 				goto err_data;
 			free(data);
 			break;
 		case ADV_PNG_CN_IHDR :
-			if (mng_read_ihdr(mng, f, data, size) != 0)
+			if (mng_read_ihdr(mng, f, data, size, error) != 0)
 				goto err_data;
 			free(data);
 			mng_import(mng, pix_width, pix_height, pix_pixel, dat_ptr, dat_size, pix_ptr, pix_scanline, pal_ptr, pal_size, own);
 			return 0;
 		case ADV_MNG_CN_DHDR :
-			if (mng_read_delta(mng, f, data, size) != 0)
+			if (mng_read_delta(mng, f, data, size, error) != 0)
 				goto err_data;
 			free(data);
 			mng_import(mng, pix_width, pix_height, pix_pixel, dat_ptr, dat_size, pix_ptr, pix_scanline, pal_ptr, pal_size, own);
@@ -778,7 +784,10 @@ static adv_error mng_read(
 			if ((type & 0x20000000) == 0) {
 				char buf[4];
 				be_uint32_write(buf, type);
-				error_unsupported_set("Unsupported critical chunk '%c%c%c%c'", buf[0], buf[1], buf[2], buf[3]);
+				if (error)
+					*error = "Unsupported critical chunk";
+				else
+					error_unsupported_set("Unsupported critical chunk '%c%c%c%c'", buf[0], buf[1], buf[2], buf[3]);
 				goto err_data;
 			}
 			/* ignored */
@@ -813,10 +822,29 @@ err:
  * \param pal_size Where to put the palette size in number of colors. Set to 0 if the image is RGB.
  * \param tick Where to put the number of tick of the frame. The effective time can be computed dividing by mng_frequency_get().
  * \param f File to read.
+ * \param error Where to put the error description. If 0 the error is reported with error_set().
  * \return
  *   - == 0 ok
  *   - == 1 end of the mng stream
  *   - < 0 error
+ */
+adv_error adv_mng_read_r(
+	adv_mng* mng,
+	unsigned* pix_width, unsigned* pix_height, unsigned* pix_pixel,
+	unsigned char** dat_ptr, unsigned* dat_size,
+	unsigned char** pix_ptr, unsigned* pix_scanline,
+	unsigned char** pal_ptr, unsigned* pal_size,
+	unsigned* tick,
+	adv_fz* f,
+	const char** error)
+{
+	return mng_read(mng, pix_width, pix_height, pix_pixel,
+			dat_ptr, dat_size, pix_ptr, pix_scanline,
+			pal_ptr, pal_size, tick, f, 0, error);
+}
+
+/**
+ * Like adv_mng_read_r(), reporting the errors with error_set().
  */
 adv_error adv_mng_read(
 	adv_mng* mng,
@@ -827,7 +855,7 @@ adv_error adv_mng_read(
 	unsigned* tick,
 	adv_fz* f)
 {
-	return mng_read(mng, pix_width, pix_height, pix_pixel,
+	return adv_mng_read_r(mng, pix_width, pix_height, pix_pixel,
 			dat_ptr, dat_size, pix_ptr, pix_scanline,
 			pal_ptr, pal_size, tick, f, 0);
 }
@@ -851,7 +879,7 @@ adv_error adv_mng_read_done(
 
 	r = mng_read(mng, pix_width, pix_height, pix_pixel,
 			dat_ptr, dat_size, pix_ptr, pix_scanline,
-			pal_ptr, pal_size, tick, f, 1);
+			pal_ptr, pal_size, tick, f, 1, 0);
 
 	if (r != 0)
 		free(mng->dat_ptr);
@@ -864,9 +892,10 @@ adv_error adv_mng_read_done(
 /**
  * Initialize a MNG reading stream.
  * \param f File to read.
+ * \param error Where to put the error description. If 0 the error is reported with error_set().
  * \return Return the MNG context. It must be destroied calling mng_done(). On error return 0.
  */
-adv_mng* adv_mng_init(adv_fz* f)
+adv_mng* adv_mng_init_r(adv_fz* f, const char** error)
 {
 	adv_mng* mng;
 
@@ -875,8 +904,10 @@ adv_mng* adv_mng_init(adv_fz* f)
 	unsigned size;
 
 	mng = malloc(sizeof(adv_mng));
-	if (!mng)
+	if (!mng) {
+		error_set_r(error, "Low memory");
 		goto err;
+	}
 
 	mng->end_flag = 0;
 	mng->pixel = 0;
@@ -892,19 +923,19 @@ adv_mng* adv_mng_init(adv_fz* f)
 	mng->dlt_line = 0;
 	mng->pal_size = 0;
 
-	if (adv_mng_read_signature(f) != 0)
+	if (mng_read_signature(f, error) != 0)
 		goto err_mng;
 
-	if (adv_png_read_chunk(f, &data, &size, &type) != 0)
+	if (adv_png_read_chunk_r(f, &data, &size, &type, error) != 0)
 		goto err_mng;
 
 	if (type != ADV_MNG_CN_MHDR) {
-		error_set("Missing MHDR chunk\n");
+		error_set_r(error, "Missing MHDR chunk");
 		goto err_data;
 	}
 
 	if (size != 28) {
-		error_set("Invalid MHDR size\n");
+		error_set_r(error, "Invalid MHDR size");
 		goto err_data;
 	}
 
@@ -925,6 +956,14 @@ err_mng:
 	free(mng);
 err:
 	return 0;
+}
+
+/**
+ * Like adv_mng_init_r(), reporting the errors with error_set().
+ */
+adv_mng* adv_mng_init(adv_fz* f)
+{
+	return adv_mng_init_r(f, 0);
 }
 
 /**
@@ -978,7 +1017,7 @@ adv_error adv_mng_write_mhdr(
 	unsigned simplicity;
 
 	simplicity = (1 << 0) /* Enable flags */
-		| (1 << 6);   /* Enable flags */
+		| (1 << 6); /* Enable flags */
 	if (is_lc)
 		simplicity |= (1 << 1); /* Basic features */
 
@@ -1011,12 +1050,12 @@ adv_error adv_mng_write_fram(unsigned tick, adv_fz* f, unsigned* count)
 	if (fi < 1)
 		fi = 1;
 
-	fram[0] = 1;                   /* Framing_mode: 1 */
-	fram[1] = 0;                   /* Null byte */
-	fram[2] = 2;                   /* Reset delay */
-	fram[3] = 0;                   /* No timeout change */
-	fram[4] = 0;                   /* No clip change */
-	fram[5] = 0;                   /* No sync id change */
+	fram[0] = 1; /* Framing_mode: 1 */
+	fram[1] = 0; /* Null byte */
+	fram[2] = 2; /* Reset delay */
+	fram[3] = 0; /* No timeout change */
+	fram[4] = 0; /* No clip change */
+	fram[5] = 0; /* No sync id change */
 	be_uint32_write(fram + 6, fi); /* Delay in tick */
 
 	if (adv_png_write_chunk(f, ADV_MNG_CN_FRAM, fram, 10, count) != 0)

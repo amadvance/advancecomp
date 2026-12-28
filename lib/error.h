@@ -55,6 +55,8 @@ void error_cat_set(const char* prefix, adv_bool mode);
 void error_reset(void);
 void error_set(const char* error, ...) __attribute__((format(printf, 1, 2)));
 void error_unsupported_set(const char* error, ...) __attribute__((format(printf, 1, 2)));
+void error_set_r(const char** error, const char* text);
+void error_unsupported_set_r(const char** error, const char* text);
 void error_nolog_set(const char* error, ...) __attribute__((format(printf, 1, 2)));
 
 /*@}*/

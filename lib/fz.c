@@ -34,9 +34,9 @@
 #include "endianrw.h"
 
 /* Zip format */
-#define ZIP_LO_filename_length    0x1A
+#define ZIP_LO_filename_length 0x1A
 #define ZIP_LO_extra_field_length 0x1C
-#define ZIP_LO_FIXED              0x1E /* size of fixed data structure */
+#define ZIP_LO_FIXED 0x1E /* size of fixed data structure */
 
 /**************************************************************************/
 /* unlocked interface for streams (faster than locked) */
@@ -482,6 +482,51 @@ adv_fz* fzopenmemory(const unsigned char* data, unsigned size)
 }
 
 /**
+ * Open an allocated memory range as a file, taking its ownership.
+ * \param data Data allocated with malloc(). It's freed when the file is closed. On error it's not freed.
+ * \param size Size of the data.
+ */
+adv_fz* fzopenmemoryown(unsigned char* data, unsigned size)
+{
+	adv_fz* f = fzalloc();
+	if (!f)
+		return 0;
+
+	f->type = fz_memory_write;
+	f->virtual_pos = 0;
+	f->virtual_size = size;
+	f->data_write = data;
+
+	return f;
+}
+
+/**
+ * Assign the file to the current thread.
+ * It must be called after fzunlock(), and before fzclose().
+ */
+void fzlock(adv_fz* f)
+{
+#if HAVE_FLOCKFILE
+	if (f->f)
+		flockfile(f->f);
+#endif
+}
+
+/**
+ * Release the file from the thread that opened it, to use it from other threads.
+ * Without calling it, any fzseek() and fzclose() of another thread would wait
+ * forever, because the files are always open with the stream locked.
+ * The threads must use the file one at a time, with their own synchronization.
+ */
+void fzunlock(adv_fz* f)
+{
+#if HAVE_FUNLOCKFILE
+	if (f->f)
+		funlockfile(f->f);
+#endif
+}
+
+/**
  * Close a file.
  * The semantic is like the C fclose() function.
  */
@@ -596,7 +641,8 @@ adv_error fzeof(adv_fz* f)
 off_t fztell(adv_fz* f)
 {
 	if (f->type == fz_file) {
-		return ftell(f->f);
+		/* if inside a zip, the position is relative to the start of the entry */
+		return ftell(f->f) - f->real_offset;
 	} else {
 		return f->virtual_pos;
 	}
@@ -609,6 +655,9 @@ off_t fzsize(adv_fz* f)
 {
 	if (f->type == fz_file) {
 		struct stat st;
+		/* if inside a zip, it's the size of the entry and not of the whole zip */
+		if (f->real_offset)
+			return f->real_size;
 		if (fstat(fileno(f->f), &st) != 0) {
 			return -1;
 		}
@@ -632,7 +681,7 @@ adv_error fzseek(adv_fz* f, off_t offset, int mode)
 			return fseeko(f->f, offset, SEEK_CUR);
 		case SEEK_END :
 			if (f->real_size)
-				return fseeko(f->f, f->real_size - offset, SEEK_SET);
+				return fseeko(f->f, f->real_offset + f->real_size - offset, SEEK_SET);
 			else
 				return fseeko(f->f, offset, SEEK_END);
 		default :

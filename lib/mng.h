@@ -64,28 +64,28 @@ extern "C" {
  * MNG context.
  */
 typedef struct adv_mng_struct {
-	int end_flag;           /**< End flag. */
-	unsigned pixel;         /**< Bytes per pixel. */
+	int end_flag; /**< End flag. */
+	unsigned pixel; /**< Bytes per pixel. */
 	unsigned char* dat_ptr; /**< Current image buffer. */
-	unsigned dat_size;      /**< Size of the buffer image. */
-	unsigned dat_line;      /**< Bytes per scanline. */
+	unsigned dat_size; /**< Size of the buffer image. */
+	unsigned dat_line; /**< Bytes per scanline. */
 
-	int dat_x;           /**< X position of the displayed area in the working area. */
-	int dat_y;           /**< Y position of the displayed area in the working area. */
-	unsigned dat_width;  /**< Width of the working area. */
+	int dat_x; /**< X position of the displayed area in the working area. */
+	int dat_y; /**< Y position of the displayed area in the working area. */
+	unsigned dat_width; /**< Width of the working area. */
 	unsigned dat_height; /**< height of the working area. */
 
 	unsigned char* dlt_ptr; /**< Delta buffer. */
-	unsigned dlt_size;      /**< Delta buffer size. */
-	unsigned dlt_line;      /**< Delta bufer bytes per scanline. */
+	unsigned dlt_size; /**< Delta buffer size. */
+	unsigned dlt_line; /**< Delta bufer bytes per scanline. */
 
 	unsigned char pal_ptr[256 * 3]; /**< Palette data. */
-	unsigned pal_size;              /**< Palette data size in bytes. */
+	unsigned pal_size; /**< Palette data size in bytes. */
 
 	unsigned frame_frequency; /**< Base frame rate. */
-	unsigned frame_tick;      /**< Ticks for a generic frame. */
-	unsigned frame_width;     /**< Frame width. */
-	unsigned frame_height;    /**< Frame height. */
+	unsigned frame_tick; /**< Ticks for a generic frame. */
+	unsigned frame_width; /**< Frame width. */
+	unsigned frame_height; /**< Frame height. */
 } adv_mng;
 
 adv_error adv_mng_read_signature(adv_fz* f);
@@ -102,6 +102,7 @@ adv_error adv_mng_write_fram(unsigned tick, adv_fz* f, unsigned* count);
 /*@{*/
 
 adv_mng* adv_mng_init(adv_fz* f);
+adv_mng* adv_mng_init_r(adv_fz* f, const char** error);
 void adv_mng_done(adv_mng* mng);
 adv_error adv_mng_read(
 	adv_mng* mng,
@@ -111,6 +112,16 @@ adv_error adv_mng_read(
 	unsigned char** pal_ptr, unsigned* pal_size,
 	unsigned* tick,
 	adv_fz* f
+);
+adv_error adv_mng_read_r(
+	adv_mng* mng,
+	unsigned* pix_width, unsigned* pix_height, unsigned* pix_pixel,
+	unsigned char** dat_ptr, unsigned* dat_size,
+	unsigned char** pix_ptr, unsigned* pix_scanline,
+	unsigned char** pal_ptr, unsigned* pal_size,
+	unsigned* tick,
+	adv_fz* f,
+	const char** error
 );
 adv_error adv_mng_read_done(
 	adv_mng* mng,

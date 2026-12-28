@@ -51,33 +51,33 @@ extern "C" {
  * Types of files supported.
  */
 enum adv_fz_enum {
-	fz_invalid,         /**< Invalid file. */
-	fz_file,            /**< Real file. Read and write.*/
-	fz_file_part,       /**< Part of a real file. Read and write but not expandible. */
+	fz_invalid, /**< Invalid file. */
+	fz_file, /**< Real file. Read and write.*/
+	fz_file_part, /**< Part of a real file. Read and write but not expandible. */
 	fz_file_compressed, /**< ZLIB compressed part of a file. Only read. */
-	fz_memory_read,     /**< Memory image of a file. Only read. */
-	fz_memory_write     /**< Memory image of a file. Read and write. */
+	fz_memory_read, /**< Memory image of a file. Only read. */
+	fz_memory_write /**< Memory image of a file. Read and write. */
 };
 
 /**
  * Compressed file context.
  */
 typedef struct adv_fz_struct {
-	unsigned type;      /**< Type of file. One of the ::adv_fz_enum. */
-	off_t virtual_pos;  /**< Current position on the virtual file. */
+	unsigned type; /**< Type of file. One of the ::adv_fz_enum. */
+	off_t virtual_pos; /**< Current position on the virtual file. */
 	off_t virtual_size; /**< Size of the virtual file. */
 
 	off_t real_offset; /**< Starting position on file part used. */
-	off_t real_size;   /**< Size of the file part used. */
+	off_t real_size; /**< Size of the file part used. */
 
 	const unsigned char* data_read; /**< Memory used by the file. */
-	unsigned char* data_write;      /**< Memory used by the file which need to be freed. */
+	unsigned char* data_write; /**< Memory used by the file which need to be freed. */
 
 	FILE* f; /**< Handler used by the file. */
 
-	z_stream z;             /**< Compressed stream. */
+	z_stream z; /**< Compressed stream. */
 	unsigned char* zbuffer; /**< Buffer used for reading a compressed stream. */
-	off_t remaining;        /**< Remainig bytes of a compressed stream. */
+	off_t remaining; /**< Remainig bytes of a compressed stream. */
 } adv_fz;
 
 /** \addtogroup CompressedFile */
@@ -88,6 +88,7 @@ adv_fz* fzopennullwrite(const char* file, const char* mode);
 adv_fz* fzopenzipuncompressed(const char* file, off_t offset, unsigned size);
 adv_fz* fzopenzipcompressed(const char* file, off_t offset, unsigned size_compressed, unsigned size_uncompressed);
 adv_fz* fzopenmemory(const unsigned char* data, unsigned size);
+adv_fz* fzopenmemoryown(unsigned char* data, unsigned size);
 
 size_t fzread(void* buffer, size_t size, size_t number, adv_fz* f);
 size_t fzwrite(const void* buffer, size_t size, size_t number, adv_fz* f);
@@ -104,6 +105,8 @@ adv_error le_uint16_fzread(adv_fz* f, unsigned* v);
 adv_error le_uint32_fzread(adv_fz* f, unsigned* v);
 int fzfileno(adv_fz* f);
 int fzflush(adv_fz* f);
+void fzlock(adv_fz* f);
+void fzunlock(adv_fz* f);
 
 /*@}*/
 
