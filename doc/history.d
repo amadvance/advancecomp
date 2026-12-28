@@ -15,6 +15,8 @@ AdvanceCOMP Version 3.0 (WIP)
 	) Update zopfli to 1.0.3 and to its most recent commit ccf9f05.
 	) Fixed a misaligned memory access in zopfli.
 	) Build with -O3 if supported by the compiler.
+	) Fixed advzip to not delete archives containing only empty files or
+		directories, and to create them with the -a option [bug #234].
 
 AdvanceCOMP Version 2.6 2023/10
 	) Update libdeflate to 1.19 [Darik Horn]

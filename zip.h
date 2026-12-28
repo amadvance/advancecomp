@@ -282,8 +282,6 @@ public:
 	iterator end() { assert(flag.open); return map.end(); }
 
 	unsigned size() const { assert(flag.open); return map.size(); }
-	unsigned size_not_zero() const;
-	bool empty() const { return size_not_zero() == 0; }
 
 	std::string file_get() const { return path; }
 

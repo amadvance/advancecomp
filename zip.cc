@@ -1064,22 +1064,9 @@ void zip::load()
 	flag.read = true;
 }
 
-unsigned zip::size_not_zero() const
-{
-	unsigned count = 0;
-
-	// check if it contains at least one file with size > 0 (directories are excluded)
-	for (const_iterator i = begin(); i != end(); ++i) {
-		if (i->uncompressed_size_get() > 0) {
-			++count;
-		}
-	}
-
-	return count;
-}
-
 /**
  * Save a zip file.
+ * It's saved also without files, or with only empty files and directories.
  */
 void zip::save()
 {
@@ -1087,85 +1074,73 @@ void zip::save()
 
 	flag.modify = false;
 
-	if (!empty()) {
-		// prevent external signal
-		sig_auto_lock sal;
+	// prevent external signal
+	sig_auto_lock sal;
 
-		// temp name of the saved file
-		string save_path = file_temp(path);
+	// temp name of the saved file
+	string save_path = file_temp(path);
 
-		FILE* f = fopen(save_path.c_str(), "wb");
-		if (!f)
-			throw error() << "Failed open for writing of " << save_path;
+	FILE* f = fopen(save_path.c_str(), "wb");
+	if (!f)
+		throw error() << "Failed open for writing of " << save_path;
 
-		try {
-			// write local header
-			for (iterator i = begin(); i != end(); ++i)
-				i->save_local(f);
+	try {
+		// write local header
+		for (iterator i = begin(); i != end(); ++i)
+			i->save_local(f);
 
-			long cent_offset = ftell(f);
-			if (cent_offset < 0)
-				throw error() << "Failed tell";
+		long cent_offset = ftell(f);
+		if (cent_offset < 0)
+			throw error() << "Failed tell";
 
-			// new cent start
-			info.offset_to_start_of_cent_dir = cent_offset;
+		// new cent start
+		info.offset_to_start_of_cent_dir = cent_offset;
 
-			// write cent dir
-			for (iterator i = begin(); i != end(); ++i)
-				i->save_cent(f);
+		// write cent dir
+		for (iterator i = begin(); i != end(); ++i)
+			i->save_cent(f);
 
-			long end_cent_offset = ftell(f);
-			if (end_cent_offset < 0)
-				throw error() << "Failed tell";
+		long end_cent_offset = ftell(f);
+		if (end_cent_offset < 0)
+			throw error() << "Failed tell";
 
-			// write end of cent dir
-			unsigned char buf[ZIP_EO_FIXED];
-			le_uint32_write(buf + ZIP_EO_end_of_central_dir_signature, ZIP_E_signature);
-			le_uint16_write(buf + ZIP_EO_number_of_this_disk, ZIP_UNIQUE_DISK);
-			le_uint16_write(buf + ZIP_EO_number_of_disk_start_cent_dir, ZIP_UNIQUE_DISK);
-			le_uint16_write(buf + ZIP_EO_total_entries_cent_dir_this_disk, size());
-			le_uint16_write(buf + ZIP_EO_total_entries_cent_dir, size());
-			le_uint32_write(buf + ZIP_EO_size_of_cent_dir, end_cent_offset - cent_offset);
-			le_uint32_write(buf + ZIP_EO_offset_to_start_of_cent_dir, cent_offset);
-			le_uint16_write(buf + ZIP_EO_zipfile_comment_length, info.zipfile_comment_length);
+		// write end of cent dir
+		unsigned char buf[ZIP_EO_FIXED];
+		le_uint32_write(buf + ZIP_EO_end_of_central_dir_signature, ZIP_E_signature);
+		le_uint16_write(buf + ZIP_EO_number_of_this_disk, ZIP_UNIQUE_DISK);
+		le_uint16_write(buf + ZIP_EO_number_of_disk_start_cent_dir, ZIP_UNIQUE_DISK);
+		le_uint16_write(buf + ZIP_EO_total_entries_cent_dir_this_disk, size());
+		le_uint16_write(buf + ZIP_EO_total_entries_cent_dir, size());
+		le_uint32_write(buf + ZIP_EO_size_of_cent_dir, end_cent_offset - cent_offset);
+		le_uint32_write(buf + ZIP_EO_offset_to_start_of_cent_dir, cent_offset);
+		le_uint16_write(buf + ZIP_EO_zipfile_comment_length, info.zipfile_comment_length);
 
-			if (fwrite(buf, ZIP_EO_FIXED, 1, f) != 1)
-				throw error() << "Failed write";
+		if (fwrite(buf, ZIP_EO_FIXED, 1, f) != 1)
+			throw error() << "Failed write";
 
-			// write comment
-			if (info.zipfile_comment_length && fwrite(zipfile_comment, info.zipfile_comment_length, 1, f) != 1)
-				throw error() << "Failed write";
+		// write comment
+		if (info.zipfile_comment_length && fwrite(zipfile_comment, info.zipfile_comment_length, 1, f) != 1)
+			throw error() << "Failed write";
 
-		} catch (...) {
-			fclose(f);
-			remove(save_path.c_str());
-			throw;
-		}
-
+	} catch (...) {
 		fclose(f);
+		remove(save_path.c_str());
+		throw;
+	}
 
-		// delete the file if exists
-		if (access(path.c_str(), F_OK) == 0) {
-			if (remove(path.c_str()) != 0) {
-				remove(save_path.c_str());
-				throw error() << "Failed delete of " << path;
-			}
+	fclose(f);
+
+	// delete the file if exists
+	if (access(path.c_str(), F_OK) == 0) {
+		if (remove(path.c_str()) != 0) {
+			remove(save_path.c_str());
+			throw error() << "Failed delete of " << path;
 		}
+	}
 
-		// rename the new version with the correct name
-		if (::rename(save_path.c_str(), path.c_str()) != 0) {
-			throw error() << "Failed rename of " << save_path << " to " << path;
-		}
-
-	} else {
-		// reset the cent start
-		info.offset_to_start_of_cent_dir = 0;
-
-		// delete the file if exists
-		if (access(path.c_str(), F_OK) == 0) {
-			if (remove(path.c_str()) != 0)
-				throw error() << "Failed delete of " << path;
-		}
+	// rename the new version with the correct name
+	if (::rename(save_path.c_str(), path.c_str()) != 0) {
+		throw error() << "Failed rename of " << save_path << " to " << path;
 	}
 }
 
