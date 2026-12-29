@@ -23,6 +23,8 @@
 #include "scroll.h"
 #include "data.h"
 
+#include <new>
+
 /*
  * SSE2 support on x86. It's always present on x86_64, while on i386 it's
  * selected at runtime with __builtin_cpu_supports(). The function is
@@ -261,10 +263,19 @@ static void compare(adv_scroll* scroll, int* x, int* y, unsigned width, unsigned
 static void insert(adv_scroll_info* info, int x, int y)
 {
 	if (info->mac == info->max) {
-		info->max *= 2;
-		if (!info->max)
-			info->max = 64;
-		info->map = (adv_scroll_coord*)realloc(info->map, info->max * sizeof(adv_scroll_coord));
+		unsigned max = info->max ? info->max * 2 : 64;
+		adv_scroll_coord* map;
+
+		/* check for overflow */
+		if (max <= info->max || max > (size_t)-1 / sizeof(adv_scroll_coord))
+			throw std::bad_alloc();
+
+		map = (adv_scroll_coord*)realloc(info->map, max * sizeof(adv_scroll_coord));
+		if (!map)
+			throw std::bad_alloc();
+
+		info->map = map;
+		info->max = max;
 	}
 
 	info->map[info->mac].x = x;
@@ -338,8 +349,14 @@ static void postprocessing(adv_scroll_info* info)
 adv_scroll* scroll_init(int dx, int dy, int limit)
 {
 	adv_scroll* scroll = (adv_scroll*)malloc(sizeof(adv_scroll));
+	if (!scroll)
+		throw std::bad_alloc();
 
 	scroll->info = (adv_scroll_info*)malloc(sizeof(adv_scroll_info));
+	if (!scroll->info) {
+		free(scroll);
+		throw std::bad_alloc();
+	}
 
 	scroll->info->map = 0;
 	scroll->info->mac = 0;

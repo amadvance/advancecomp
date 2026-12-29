@@ -745,8 +745,8 @@ static void mng_write_image_raw(adv_mng_write* mng, adv_fz* f, unsigned* fc, uns
 		mng_write_store(mng, img_ptr, img_scanline, pal_ptr, pal_size);
 		mng_write_first(mng, f, fc);
 	} else {
-		// shift may be negative, caste all to int to prevent conversion to 64 bit unsigned int
-		mng->current_ptr += shift_x * (int)mng->pixel + shift_y * (int)mng->line;
+		// shift may be negative, cast all to ptrdiff_t to use signed operations that cannot overflow
+		mng->current_ptr += (ptrdiff_t)shift_x * (ptrdiff_t)mng->pixel + (ptrdiff_t)shift_y * (ptrdiff_t)mng->line;
 
 		mng->current_x += shift_x;
 		mng->current_y += shift_y;
