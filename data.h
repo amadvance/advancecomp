@@ -57,6 +57,17 @@ public:
 		own = true;
 	}
 
+	/**
+	 * Give up the ownership of the buffer. The caller has to free it.
+	 */
+	unsigned char* release()
+	{
+		unsigned char* r = data;
+		data = 0;
+		own = false;
+		return r;
+	}
+
 	operator unsigned char*()
 	{
 		return data;

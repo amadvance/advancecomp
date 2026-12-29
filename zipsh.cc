@@ -132,28 +132,23 @@ bool zip_entry::shrink(bool standard, shrink_t level)
 	file_comment = 0;
 	info.file_comment_length = 0;
 
-	unsigned char* uncompressed_data = data_alloc(uncompressed_size_get());
+	data_ptr uncompressed_data(data_alloc(uncompressed_size_get()));
 
-	try {
-		uncompressed_read(uncompressed_data);
+	uncompressed_read(uncompressed_data);
 
-		if (info.crc32 != crc32(0, uncompressed_data, uncompressed_size_get())) {
-			throw error_invalid() << "Invalid crc on file " << name_get();
-		}
-
-	} catch (...) {
-		data_free(uncompressed_data);
-		throw;
+	if (info.crc32 != crc32(0, uncompressed_data, uncompressed_size_get())) {
+		throw error_invalid() << "Invalid crc on file " << name_get();
 	}
 
-	unsigned char* c0_data;
+	// previous compressed data
+	// it takes the ownership, to always have a single owner also if an allocation fails
+	data_ptr c0_data(data);
+	data = 0;
 	unsigned c0_size;
 	unsigned c0_ver;
 	unsigned c0_met;
 	unsigned c0_fla;
 
-	// previous compressed data
-	c0_data = data;
 	c0_size = info.compressed_size;
 	c0_ver = info.version_needed_to_extract;
 	c0_met = info.compression_method;
@@ -161,7 +156,7 @@ bool zip_entry::shrink(bool standard, shrink_t level)
 
 	if (level.level != shrink_none) {
 		// test compressed data
-		unsigned char* c1_data;
+		data_ptr c1_data;
 		unsigned c1_size;
 		unsigned c1_ver;
 		unsigned c1_met;
@@ -200,12 +195,10 @@ bool zip_entry::shrink(bool standard, shrink_t level)
 			c1_fla = 0;
 
 			if (!compress_lzma_7z(uncompressed_data, uncompressed_size_get(), c1_data, c1_size, lzma_algo, lzma_dictsize, lzma_fastbytes)) {
-				data_free(c1_data);
 				c1_data = 0;
 			}
 
 			if (got(c0_data, c0_size, c0_met, c1_data, c1_size, c1_met, true, standard, level.level == shrink_none)) {
-				data_free(c0_data);
 				c0_data = c1_data;
 				c0_size = c1_size;
 				c0_ver = c1_ver;
@@ -213,7 +206,7 @@ bool zip_entry::shrink(bool standard, shrink_t level)
 				c0_fla = c1_fla;
 				modify = true;
 			} else {
-				data_free(c1_data);
+				c1_data = 0;
 			}
 		}
 
@@ -247,12 +240,10 @@ bool zip_entry::shrink(bool standard, shrink_t level)
 			c1_fla = 0;
 
 			if (!compress_bzip2(uncompressed_data, uncompressed_size_get(), c1_data, c1_size, bzip2_level, bzip2_workfactor)) {
-				data_free(c1_data);
 				c1_data = 0;
 			}
 
 			if (got(c0_data, c0_size, c0_met, c1_data, c1_size, c1_met, true, standard, level.level == shrink_none)) {
-				data_free(c0_data);
 				c0_data = c1_data;
 				c0_size = c1_size;
 				c0_ver = c1_ver;
@@ -260,7 +251,7 @@ bool zip_entry::shrink(bool standard, shrink_t level)
 				c0_fla = c1_fla;
 				modify = true;
 			} else {
-				data_free(c1_data);
+				c1_data = 0;
 			}
 		}
 #endif
@@ -269,23 +260,24 @@ bool zip_entry::shrink(bool standard, shrink_t level)
 		// otherwise assume that lzma is better
 		if (level.level == shrink_insane && (standard || uncompressed_size_get() <= RETRY_FOR_SMALL_FILES)) {
 			ZopfliOptions opt_zopfli;
+			unsigned char* zopfli_data;
 			size_t size;
 
 			ZopfliInitOptions(&opt_zopfli);
 			opt_zopfli.numiterations = level.iter > 5 ? level.iter : 5;
 
-			c1_data = 0;
+			zopfli_data = 0;
 			c1_size = 0;
 			c1_ver = 20;
 			c1_met = ZIP_METHOD_DEFLATE;
 			c1_fla = ZIP_GEN_FLAGS_DEFLATE_MAXIMUM;
 
 			size = c1_size;
-			ZopfliCompress(&opt_zopfli, ZOPFLI_FORMAT_DEFLATE, uncompressed_data, uncompressed_size_get(), &c1_data, &size);
+			ZopfliCompress(&opt_zopfli, ZOPFLI_FORMAT_DEFLATE, uncompressed_data, uncompressed_size_get(), &zopfli_data, &size);
+			c1_data = zopfli_data;
 			c1_size = size;
 
 			if (got(c0_data, c0_size, c0_met, c1_data, c1_size, c1_met, false, standard, false)) {
-				data_free(c0_data);
 				c0_data = c1_data;
 				c0_size = c1_size;
 				c0_ver = c1_ver;
@@ -293,8 +285,7 @@ bool zip_entry::shrink(bool standard, shrink_t level)
 				c0_fla = c1_fla;
 				modify = true;
 			} else {
-				if (c1_data)
-					data_free(c1_data);
+				c1_data = 0;
 			}
 		}
 
@@ -320,12 +311,10 @@ bool zip_entry::shrink(bool standard, shrink_t level)
 			c1_met = ZIP_METHOD_DEFLATE;
 			c1_fla = ZIP_GEN_FLAGS_DEFLATE_MAXIMUM;
 			if (!compress_deflate_7z(uncompressed_data, uncompressed_size_get(), c1_data, c1_size, sz_passes, sz_fastbytes)) {
-				data_free(c1_data);
 				c1_data = 0;
 			}
 
 			if (got(c0_data, c0_size, c0_met, c1_data, c1_size, c1_met, true, standard, level.level == shrink_none)) {
-				data_free(c0_data);
 				c0_data = c1_data;
 				c0_size = c1_size;
 				c0_ver = c1_ver;
@@ -333,7 +322,7 @@ bool zip_entry::shrink(bool standard, shrink_t level)
 				c0_fla = c1_fla;
 				modify = true;
 			} else {
-				data_free(c1_data);
+				c1_data = 0;
 			}
 		}
 
@@ -366,12 +355,10 @@ bool zip_entry::shrink(bool standard, shrink_t level)
 			c1_fla = ZIP_GEN_FLAGS_DEFLATE_MAXIMUM;
 
 			if (!compress_deflate_libdeflate(uncompressed_data, uncompressed_size_get(), c1_data, c1_size, compression_level)) {
-				data_free(c1_data);
 				c1_data = 0;
 			}
 
 			if (got(c0_data, c0_size, c0_met, c1_data, c1_size, c1_met, true, standard, level.level == shrink_none)) {
-				data_free(c0_data);
 				c0_data = c1_data;
 				c0_size = c1_size;
 				c0_ver = c1_ver;
@@ -379,7 +366,7 @@ bool zip_entry::shrink(bool standard, shrink_t level)
 				c0_fla = c1_fla;
 				modify = true;
 			} else {
-				data_free(c1_data);
+				c1_data = 0;
 			}
 		}
 
@@ -392,12 +379,10 @@ bool zip_entry::shrink(bool standard, shrink_t level)
 			c1_fla = ZIP_GEN_FLAGS_DEFLATE_MAXIMUM;
 
 			if (!compress_deflate_zlib(uncompressed_data, uncompressed_size_get(), c1_data, c1_size, Z_BEST_COMPRESSION, Z_DEFAULT_STRATEGY, MAX_MEM_LEVEL)) {
-				data_free(c1_data);
 				c1_data = 0;
 			}
 
 			if (got(c0_data, c0_size, c0_met, c1_data, c1_size, c1_met, true, standard, level.level == shrink_none)) {
-				data_free(c0_data);
 				c0_data = c1_data;
 				c0_size = c1_size;
 				c0_ver = c1_ver;
@@ -405,26 +390,23 @@ bool zip_entry::shrink(bool standard, shrink_t level)
 				c0_fla = c1_fla;
 				modify = true;
 			} else {
-				data_free(c1_data);
+				c1_data = 0;
 			}
 		}
 	}
 
 	// store
 	if (got(c0_data, c0_size, c0_met, uncompressed_data, uncompressed_size_get(), ZIP_METHOD_STORE, true, standard, level.level == shrink_none)) {
-		data_free(c0_data);
 		c0_data = uncompressed_data;
 		c0_size = uncompressed_size_get();
 		c0_ver = 10;
 		c0_met = ZIP_METHOD_STORE;
 		c0_fla = 0;
 		modify = true;
-	} else {
-		data_free(uncompressed_data);
 	}
 
 	// set the best option found
-	data = c0_data;
+	data = c0_data.release();
 	info.compressed_size = c0_size;
 	info.version_needed_to_extract = c0_ver;
 	info.compression_method = c0_met;

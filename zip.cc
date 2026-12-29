@@ -423,9 +423,11 @@ void zip_entry::set(method_t method, const string& Aname, const unsigned char* c
 		throw error_invalid() << "Compression method not supported";
 	}
 
+	// allocate before freeing, because the allocation can fail
+	unsigned char* new_data = data_dup(compdata, compsize);
 	data_free(data);
+	data = new_data;
 	info.compressed_size = compsize;
-	data = data_dup(compdata, info.compressed_size);
 
 	name_set(Aname);
 
@@ -444,9 +446,11 @@ void zip_entry::set(method_t method, const string& Aname, const unsigned char* c
 
 void zip_entry::name_set(const string& Aname)
 {
+	// allocate before freeing, because the allocation can fail
+	unsigned char* new_name = data_alloc(Aname.length());
 	data_free(file_name);
+	file_name = new_name;
 	info.filename_length = Aname.length();
-	file_name = data_alloc(info.filename_length);
 	memcpy(file_name, Aname.c_str(), info.filename_length);
 }
 
@@ -578,6 +582,7 @@ void zip_entry::load_local(const unsigned char* buf, FILE* f, unsigned size)
 	}
 
 	data_free(data);
+	data = 0;
 	data = data_alloc(info.compressed_size);
 
 	if (size < info.compressed_size) {
@@ -719,17 +724,20 @@ void zip_entry::load_cent(const unsigned char* buf, unsigned buf_size, unsigned&
 
 	// read filename
 	data_free(file_name);
+	file_name = 0;
 	file_name = data_alloc(info.filename_length);
 	memcpy(file_name, buf, info.filename_length);
 	buf += info.filename_length;
 
 	// read extra field
 	data_free(central_extra_field);
+	central_extra_field = 0;
 	central_extra_field = data_dup(buf, info.central_extra_field_length);
 	buf += info.central_extra_field_length;
 
 	// read comment
 	data_free(file_comment);
+	file_comment = 0;
 	file_comment = data_dup(buf, info.file_comment_length);
 	buf += info.file_comment_length;
 
@@ -893,6 +901,7 @@ void zip::open()
 
 		// comment
 		data_free(zipfile_comment);
+		zipfile_comment = 0;
 
 		if (data_pos + info.zipfile_comment_length > data_size)
 			throw error_invalid() << "Truncated end of central dir";
