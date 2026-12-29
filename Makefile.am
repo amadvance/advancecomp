@@ -307,6 +307,7 @@ doc/copying.txt: COPYING
 # that may be different on different platforms.
 check-local: ./advzip$(EXEEXT) test/test.lst
 	@cp $(srcdir)/test/archive.zip .
+	@chmod u+w archive.zip
 	@echo CRC SIZE > check.lst
 	$(TESTENV) ./advzip$(EXEEXT) -z archive.zip
 	$(TESTENV) ./advzip$(EXEEXT) -L archive.zip >> check.lst
@@ -326,6 +327,7 @@ check-local: ./advzip$(EXEEXT) test/test.lst
 	$(TESTENV) ./advzip$(EXEEXT) -z -4 check.zip
 	$(TESTENV) ./advzip$(EXEEXT) -t -p check.zip
 	@cp $(srcdir)/test/mappy.mng .
+	@chmod u+w mappy.mng
 	$(TESTENV) ./advmng$(EXEEXT) -v -z -f -S 8 mappy.mng
 	$(TESTENV) ./advmng$(EXEEXT) -L mappy.mng >> check.lst
 	$(TESTENV) ./advmng$(EXEEXT) -v -x mappy.mng
@@ -336,9 +338,11 @@ check-local: ./advzip$(EXEEXT) test/test.lst
 	$(TESTENV) ./advmng$(EXEEXT) -v -a 30 -n -r -S 8 mappy.mng mappy-*.png
 	$(TESTENV) ./advmng$(EXEEXT) -L mappy.mng >> check.lst
 	@cp $(srcdir)/test/italy.png .
+	@chmod u+w italy.png
 	$(TESTENV) ./advpng$(EXEEXT) -z italy.png
 	$(TESTENV) ./advpng$(EXEEXT) -L italy.png >> check.lst
 	@cp $(srcdir)/test/basn2c08.png $(srcdir)/test/basn3p01.png $(srcdir)/test/basn3p02.png $(srcdir)/test/basn3p04.png $(srcdir)/test/basn3p08.png $(srcdir)/test/basn6a08.png $(srcdir)/test/basn6a04.png .
+	@chmod u+w basn2c08.png basn3p01.png basn3p02.png basn3p04.png basn3p08.png basn6a08.png basn6a04.png
 	$(TESTENV) ./advpng$(EXEEXT) -f -z basn2c08.png basn3p01.png basn3p02.png basn3p04.png basn3p08.png basn6a08.png basn6a04.png
 	$(TESTENV) ./advpng$(EXEEXT) -L basn2c08.png basn3p01.png basn3p02.png basn3p04.png basn3p08.png basn6a08.png basn6a04.png >> check.lst
 	cat check.lst | $(DTOU) | cmp $(srcdir)/test/test.lst
