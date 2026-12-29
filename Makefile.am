@@ -283,22 +283,23 @@ endif
 
 # Archives
 
+# Don't use $< in the explicit rules because it isn't supported by BSD make
 DTOU = tr -d '\015'
 
 README: doc/readme.txt
-	cat $< | $(DTOU) > $@
+	cat $(srcdir)/doc/readme.txt | $(DTOU) > $@
 
 AUTHORS: doc/authors.txt
-	cat $< | $(DTOU) > $@
+	cat $(srcdir)/doc/authors.txt | $(DTOU) > $@
 
 INSTALL: doc/install.txt
-	cat $< | $(DTOU) > $@
+	cat $(srcdir)/doc/install.txt | $(DTOU) > $@
 
 HISTORY: doc/history.txt
-	cat $< | $(DTOU) > $@
+	cat $(srcdir)/doc/history.txt | $(DTOU) > $@
 
 doc/copying.txt: COPYING
-	cat $< | todos > $@
+	cat $(srcdir)/COPYING | todos > $@
 
 # We don't test wth -L the with -3 and -4 because the result is depending on
 # the compiler and/or optimization options.
@@ -345,7 +346,7 @@ check-local: ./advzip$(EXEEXT) test/test.lst
 	@chmod u+w basn2c08.png basn3p01.png basn3p02.png basn3p04.png basn3p08.png basn6a08.png basn6a04.png
 	$(TESTENV) ./advpng$(EXEEXT) -f -z basn2c08.png basn3p01.png basn3p02.png basn3p04.png basn3p08.png basn6a08.png basn6a04.png
 	$(TESTENV) ./advpng$(EXEEXT) -L basn2c08.png basn3p01.png basn3p02.png basn3p04.png basn3p08.png basn6a08.png basn6a04.png >> check.lst
-	cat check.lst | $(DTOU) | cmp $(srcdir)/test/test.lst
+	cat check.lst | $(DTOU) | cmp - $(srcdir)/test/test.lst
 	@echo Success!
 
 DISTDOS_ROOT = \
