@@ -178,6 +178,13 @@ void read_deflate(adv_fz* f_in, unsigned size, unsigned char*& res_data, unsigne
 		throw error() << "Unexpected end of data";
 	}
 
+	/* data already read, but not part of the stream, like other gzip members */
+	if (z.avail_in != 0 && !dummy_used) {
+		unsigned extra = z.avail_in;
+		inflateEnd(&z);
+		throw error_unsupported() << "Extra " << extra << " data at the end";
+	}
+
 	r = inflateEnd(&z);
 	if (r != Z_OK) {
 		throw error() << "Invalid compressed data";

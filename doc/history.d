@@ -31,6 +31,9 @@ AdvanceCOMP Version 3.0 2027/01
 		symbolic links created by other users in the same directory.
 	) Fixed out of bounds memory reads in the advmng scroll detection with
 		images smaller than the scroll range, or of different sizes.
+	) Fixed advdef to never drop data from .gz files with more than one
+		member. They are not supported, and now they are always left
+		unchanged.
 	) Build with -O3 if supported by the compiler.
 	) Fixed advzip to not delete archives containing only empty files or
 		directories, and to create them with the -a option [bug #234].
