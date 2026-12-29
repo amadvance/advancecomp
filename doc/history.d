@@ -27,6 +27,9 @@ AdvanceCOMP Version 3.0 2027/01
 	) Fixed advzip -x to never write files outside the current directory.
 		Absolute paths are extracted as relative ones, and archives with
 		".." in the paths are refused.
+	) Fixed advzip -a to never store absolute paths when a directory is
+		specified with an ending slash, and to not create an empty archive
+		when the directory is "." or "..".
 	) Fixed the temporary files to never overwrite existing files or follow
 		symbolic links created by other users in the same directory.
 	) Fixed out of bounds memory reads in the advmng scroll detection with

@@ -388,15 +388,14 @@ void extract_all(int argc, char* argv[], bool quiet)
 	z.close();
 }
 
-void add_single(zip& z, const string& local, const string& common, bool quiet, bool standard, shrink_t level)
+/**
+ * Add a file, or all the files of a directory.
+ * \param file Path of the file or directory to read.
+ * \param common Name to store in the archive. If empty, the content of the directory is stored without any prefix.
+ */
+void add_single(zip& z, const string& file, const string& common, bool quiet, bool standard, shrink_t level)
 {
 	struct stat st;
-	string file = local + common;
-	string name = file_name(file);
-
-	// ignore special file
-	if (name == "." || name == "..")
-		return;
 
 	if (stat(file.c_str(), &st) != 0)
 		throw error() << "Failed stat file " << file;
@@ -406,9 +405,24 @@ void add_single(zip& z, const string& local, const string& common, bool quiet, b
 		if (!d)
 			throw error() << "Failed open dir " << file;
 		try {
+			string file_prefix = file;
+			if (file[file.length() - 1] != '/')
+				file_prefix += "/";
+
+			// never start with a slash, otherwise it would be an absolute path
+			string common_prefix = common;
+			if (!common.empty())
+				common_prefix += "/";
+
 			struct dirent* dd;
 			while ((dd = readdir(d)) != 0) {
-				add_single(z, local, common + "/" + dd->d_name, quiet, standard, level);
+				string name = dd->d_name;
+
+				// ignore special file
+				if (name == "." || name == "..")
+					continue;
+
+				add_single(z, file_prefix + name, common_prefix + name, quiet, standard, level);
 			}
 		} catch (...) {
 			closedir(d);
@@ -462,10 +476,22 @@ void add_all(int argc, char* argv[], bool quiet, bool standard, shrink_t level)
 	for (int i = 1; i < argc; ++i) {
 		string file = argv[i];
 
-		string local = file_dir(file);
-		string common = file_name(file);
+#if defined(__WIN32__) || defined(__MSDOS__)
+		for (size_t j = 0; j < file.length(); ++j)
+			if (file[j] == '\\')
+				file[j] = '/';
+#endif
 
-		add_single(z, local, common, quiet, standard, level);
+		// remove the ending slashes, but not the one of the root
+		while (file.length() > 1 && file[file.length() - 1] == '/' && file[file.length() - 2] != ':')
+			file.erase(file.length() - 1);
+
+		// these directories don't have a name to store
+		string common = file_name(file);
+		if (common == "." || common == "..")
+			common = "";
+
+		add_single(z, file, common, quiet, standard, level);
 	}
 
 	z.save();
