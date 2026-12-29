@@ -34,6 +34,8 @@ AdvanceCOMP Version 3.0 2027/01
 	) Fixed advdef to never drop data from .gz files with more than one
 		member. They are not supported, and now they are always left
 		unchanged.
+	) Fixed all the tools to never replace the original file with a truncated
+		one if the disk is full, and to report the error.
 	) Build with -O3 if supported by the compiler.
 	) Fixed advzip to not delete archives containing only empty files or
 		directories, and to create them with the -a option [bug #234].

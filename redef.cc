@@ -547,7 +547,13 @@ void convert_inplace(const string& path, bool keep_timestamp)
 		struct timespec tv[2];
 		tv[0] = st.st_atim;
 		tv[1] = st.st_mtim;
-		fzflush(f_out); // ensure that everything is written before setting the time
+		// ensure that everything is written before setting the time
+		if (fzflush(f_out) != 0) {
+			fzclose(f_in);
+			fzclose(f_out);
+			remove(path_dst.c_str());
+			throw error() << "Failed write of " << path_dst;
+		}
 		if (futimens(fzfileno(f_out), tv) != 0) {
 			throw error() << "Failed futimes for " << path_dst;
 		}
@@ -555,7 +561,12 @@ void convert_inplace(const string& path, bool keep_timestamp)
 	}
 
 	fzclose(f_in);
-	fzclose(f_out);
+
+	// the last data is written only now, don't replace the original if it fails
+	if (fzclose(f_out) != 0) {
+		remove(path_dst.c_str());
+		throw error() << "Failed write of " << path_dst;
+	}
 
 	unsigned dst_size = file_size(path_dst);
 	if (!opt_force && file_size(path) < dst_size) {

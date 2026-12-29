@@ -550,18 +550,25 @@ void fzunlock(adv_fz* f)
 /**
  * Close a file.
  * The semantic is like the C fclose() function.
+ * When writing, the result must be checked, because the last data is written
+ * only now, and it may fail if the disk is full. The file is always closed.
  */
 adv_error fzclose(adv_fz* f)
 {
+	adv_error r = 0;
+
 	if (f->type == fz_file) {
-		fclose_lock(f->f);
+		if (fclose_lock(f->f) != 0)
+			r = -1;
 		free(f);
 	} else if (f->type == fz_file_part) {
-		fclose_lock(f->f);
+		if (fclose_lock(f->f) != 0)
+			r = -1;
 		free(f);
 	} else if (f->type == fz_file_compressed) {
 		compressed_done(f);
-		fclose_lock(f->f);
+		if (fclose_lock(f->f) != 0)
+			r = -1;
 		free(f);
 	} else if (f->type == fz_memory_read) {
 		free(f);
@@ -572,7 +579,7 @@ adv_error fzclose(adv_fz* f)
 		return -1;
 	}
 
-	return 0;
+	return r;
 }
 
 /**

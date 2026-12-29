@@ -200,7 +200,12 @@ void convert_inplace(const string& path)
 	}
 
 	fzclose(f_in);
-	fzclose(f_out);
+
+	// the last data is written only now, don't replace the original if it fails
+	if (fzclose(f_out) != 0) {
+		remove(path_dst.c_str());
+		throw error() << "Failed write of " << path_dst;
+	}
 
 	unsigned dst_size = file_size(path_dst);
 	if (!opt_force && file_size(path) < dst_size) {

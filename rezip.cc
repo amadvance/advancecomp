@@ -372,7 +372,8 @@ void extract_all(int argc, char* argv[], bool quiet)
 					throw;
 				}
 
-				fclose(f);
+				if (fclose(f) != 0)
+					throw error() << "Failed write file " << file;
 
 				file_utime(file, i->time_get());
 			}

@@ -1126,7 +1126,11 @@ void zip::save()
 		throw;
 	}
 
-	fclose(f);
+	// the last data is written only now, don't replace the original if it fails
+	if (fclose(f) != 0) {
+		remove(save_path.c_str());
+		throw error() << "Failed write of " << save_path;
+	}
 
 	// delete the file if exists
 	if (access(path.c_str(), F_OK) == 0) {

@@ -128,7 +128,11 @@ void file_write(const string& path, const char* data, unsigned size)
 		throw error() << "Failed write file " << path;
 	}
 
-	fclose(f);
+	if (fclose(f) != 0) {
+		remove(path.c_str());
+
+		throw error() << "Failed write file " << path;
+	}
 }
 
 /**

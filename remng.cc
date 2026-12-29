@@ -606,10 +606,15 @@ void convert_mng(const string& path_src, string& path_dst)
 	}
 
 	fzclose(f_in);
-	fzclose(f_out);
 
 	if (info)
 		scroll_info_done(info);
+
+	// the last data is written only now, don't replace the original if it fails
+	if (fzclose(f_out) != 0) {
+		remove(path_dst.c_str());
+		throw error() << "Failed write of " << path_dst;
+	}
 }
 
 void convert_mng_inplace(const string& path)
@@ -774,7 +779,10 @@ void extract(const string& path_src)
 			png_write(f_out, pix_width, pix_height, pix_pixel, pix_ptr, pix_scanline, pal_ptr, pal_size, 0, 0, opt_level);
 		}
 
-		fzclose(f_out);
+		if (fzclose(f_out) != 0) {
+			fzclose(f_in);
+			throw error() << "Failed write of " << path_dst.str();
+		}
 	}
 
 	cout << adv_mng_frequency_get(mng) / (double)first_tick << endl;
@@ -925,10 +933,13 @@ void add_all(int argc, char* argv[], unsigned frequency)
 
 	mng_write_done(mng_write);
 
-	fzclose(f_out);
-
 	if (info)
 		scroll_info_done(info);
+
+	if (fzclose(f_out) != 0) {
+		remove(path_dst.c_str());
+		throw error() << "Failed write of " << path_dst;
+	}
 
 	if (opt_verbose) {
 		clear_line();
