@@ -289,6 +289,45 @@ void test_all(int argc, char* argv[], bool quiet)
 		test_single(argv[i], quiet);
 }
 
+/**
+ * Get the path where to extract an entry, always inside the current directory.
+ * The name comes from the archive and it cannot be trusted.
+ * Like other tools, an absolute path is made relative by removing the initial slashes.
+ * Any other name going outside the current directory is refused.
+ */
+string extract_path(const string& name)
+{
+#if defined(__MSDOS__) || defined(__WIN32__)
+	const char* sep = "/\\";
+
+	// drive letters and alternate streams
+	if (name.find(':') != string::npos)
+		throw error() << "Unsafe path in the archive " << name;
+#else
+	const char* sep = "/";
+#endif
+
+	// the C functions would use a different name than the checked one
+	if (name.find('\0') != string::npos)
+		throw error() << "Unsafe path in the archive " << name;
+
+	size_t begin = name.find_first_not_of(sep);
+	if (begin == string::npos)
+		return "/"; // only slashes, it's a directory
+
+	string path = string(name, begin);
+
+	size_t pos = 0;
+	while (pos != string::npos) {
+		size_t end = path.find_first_of(sep, pos);
+		if (path.compare(pos, end == string::npos ? end : end - pos, "..") == 0)
+			throw error() << "Unsafe path in the archive " << name;
+		pos = end == string::npos ? end : end + 1;
+	}
+
+	return path;
+}
+
 void extract_all(int argc, char* argv[], bool quiet)
 {
 	if (argc > 1)
@@ -301,13 +340,17 @@ void extract_all(int argc, char* argv[], bool quiet)
 	z.open();
 	z.load();
 
+	// check all the names before writing anything
+	for (zip::iterator i = z.begin(); i != z.end(); ++i)
+		extract_path(i->name_get());
+
 	for (zip::iterator i = z.begin(); i != z.end(); ++i) {
 		unsigned char* data = (unsigned char*)operator new(i->uncompressed_size_get());
 
 		try {
 			i->uncompressed_read(data);
 
-			string file = i->name_get();
+			string file = extract_path(i->name_get());
 
 			// if end with / it's a directory
 			if (file.length() && file[file.length() - 1] != '/') {

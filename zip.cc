@@ -1078,11 +1078,9 @@ void zip::save()
 	sig_auto_lock sal;
 
 	// temp name of the saved file
-	string save_path = file_temp(path);
+	string save_path;
 
-	FILE* f = fopen(save_path.c_str(), "wb");
-	if (!f)
-		throw error() << "Failed open for writing of " << save_path;
+	FILE* f = file_temp(path, save_path);
 
 	try {
 		// write local header

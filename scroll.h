@@ -40,6 +40,9 @@ typedef struct adv_scroll_struct {
 	adv_scroll_info* info; /**< Scrolling information. */
 	unsigned char* pre_ptr; /**< Previous image. */
 	unsigned char* cur_ptr; /**< Current image. */
+	unsigned cur_width; /**< Width of the current image. */
+	unsigned cur_height; /**< Height of the current image. */
+	unsigned cur_pixel; /**< Bytes per pixel of the current image. */
 	int range_dx; /**< Horizontal range to search. */
 	int range_dy; /**< Vertical range to search. */
 	int range_limit; /**< Sum range to search. */

@@ -98,9 +98,9 @@ adv_error adv_png_write_raw(
 void adv_png_expand_4(unsigned width, unsigned height, unsigned char* ptr);
 void adv_png_expand_2(unsigned width, unsigned height, unsigned char* ptr);
 void adv_png_expand_1(unsigned width, unsigned height, unsigned char* ptr);
-void adv_png_unfilter_8(unsigned width, unsigned height, unsigned char* ptr, unsigned line);
-void adv_png_unfilter_24(unsigned width, unsigned height, unsigned char* ptr, unsigned line);
-void adv_png_unfilter_32(unsigned width, unsigned height, unsigned char* ptr, unsigned line);
+adv_error adv_png_unfilter_8(unsigned width, unsigned height, unsigned char* ptr, unsigned line);
+adv_error adv_png_unfilter_24(unsigned width, unsigned height, unsigned char* ptr, unsigned line);
+adv_error adv_png_unfilter_32(unsigned width, unsigned height, unsigned char* ptr, unsigned line);
 
 /** \addtogroup VideoFile */
 /*@{*/

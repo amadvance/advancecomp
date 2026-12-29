@@ -540,7 +540,13 @@ void convert_f_mng(adv_fz* f_in, adv_fz* f_out, unsigned* filec, unsigned* frame
 	*framec = counter;
 }
 
-void convert_mng(const string& path_src, const string& path_dst)
+/**
+ * Convert a MNG file to a new temporary file.
+ * On error the temporary file is removed.
+ * \param path_src Path of the file to convert.
+ * \param path_dst Where to put the path of the temporary file.
+ */
+void convert_mng(const string& path_src, string& path_dst)
 {
 	adv_scroll_info* info;
 	bool reduce;
@@ -583,10 +589,11 @@ void convert_mng(const string& path_src, const string& path_dst)
 		throw error() << "Failed open for reading " << path_src;
 	}
 
-	f_out = fzopen(path_dst.c_str(), "wb");
-	if (!f_out) {
+	try {
+		f_out = png_temp(path_src, path_dst);
+	} catch (...) {
 		fzclose(f_in);
-		throw error() << "Failed open for writing " << path_dst;
+		throw;
 	}
 
 	try {
@@ -608,14 +615,9 @@ void convert_mng(const string& path_src, const string& path_dst)
 void convert_mng_inplace(const string& path)
 {
 	// temp name of the saved file
-	string path_dst = file_temp(path);
+	string path_dst;
 
-	try {
-		convert_mng(path, path_dst);
-	} catch (...) {
-		remove(path_dst.c_str());
-		throw;
-	}
+	convert_mng(path, path_dst);
 
 	unsigned dst_size = file_size(path_dst);
 	if (!opt_force && file_size(path) < dst_size) {

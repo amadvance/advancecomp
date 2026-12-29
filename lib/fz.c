@@ -265,6 +265,27 @@ adv_fz* fzopen(const char* file, const char* mode)
 }
 
 /**
+ * Open a normal file from an already opened FILE.
+ * The semantic is like the C fdopen() function. On success the FILE is owned
+ * by the returned context, and closed by fzclose().
+ */
+adv_fz* fzopenfile(FILE* file)
+{
+	adv_fz* f = fzalloc();
+	if (!f)
+		return 0;
+
+#if HAVE_FLOCKFILE
+	flockfile(file);
+#endif
+
+	f->type = fz_file;
+	f->f = file;
+
+	return f;
+}
+
+/**
  * Open a normal file doing all the write access in memory.
  * The semantic is like the C fopen() function.
  */

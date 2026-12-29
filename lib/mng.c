@@ -110,11 +110,15 @@ static adv_error mng_check_position(adv_mng* mng)
 
 static adv_error mng_read_ihdr(adv_mng* mng, adv_fz* f, const unsigned char* ihdr, unsigned ihdr_size, const char** error)
 {
+	int r;
 	unsigned type;
 	unsigned char* data;
 	unsigned size;
 	unsigned long dat_size;
 	unsigned bit_per_pixel;
+	unsigned previous_width = mng->dat_width;
+	unsigned previous_height = mng->dat_height;
+	unsigned previous_pixel = mng->pixel;
 
 	if (ihdr_size != 13) {
 		error_set_r(error, "Invalid IHDR size");
@@ -123,6 +127,12 @@ static adv_error mng_read_ihdr(adv_mng* mng, adv_fz* f, const unsigned char* ihd
 
 	mng->dat_width = be_uint32_read(ihdr + 0);
 	mng->dat_height = be_uint32_read(ihdr + 4);
+
+	/* zero is invalid for the PNG standard, and the unfilter functions expect at least one pixel per row */
+	if (mng->dat_width == 0 || mng->dat_height == 0) {
+		error_set_r(error, "Invalid image size");
+		goto err;
+	}
 
 	/* here the size of the working area is known, and it's possible */
 	/* to fully check the position set by DEFI, see mng_read_defi() */
@@ -175,8 +185,14 @@ static adv_error mng_read_ihdr(adv_mng* mng, adv_fz* f, const unsigned char* ihd
 
 		mng->dat_ptr = malloc(mng->dat_size);
 	} else {
-		if (mng->dat_line != mng->dat_width * mng->pixel + 1
-			|| mng->dat_size != mng->dat_height * mng->dat_line) {
+		/*
+		 * Compare the dimensions and not the computed sizes, because the
+		 * multiplications can overflow, and match the ones of the buffer
+		 * already allocated also with a different width.
+		 */
+		if (mng->dat_width != previous_width
+			|| mng->dat_height != previous_height
+			|| mng->pixel != previous_pixel) {
 			error_unsupported_set_r(error, "Unsupported size change");
 			goto err;
 		}
@@ -227,8 +243,10 @@ static adv_error mng_read_ihdr(adv_mng* mng, adv_fz* f, const unsigned char* ihd
 		unsigned char* out_ptr;
 		unsigned char* in_ptr;
 		unsigned y;
+		unsigned pixel_per_byte = 8 / bit_per_pixel;
 
-		buf_line = (mng->dat_width * bit_per_pixel + 7) / 8 + 1; /* +1 for the filter byte */
+		/* divide the width, because multiplying it by the bits can overflow */
+		buf_line = mng->dat_width / pixel_per_byte + (mng->dat_width % pixel_per_byte != 0) + 1; /* +1 for the filter byte */
 		buf_expected = mng->dat_height * buf_line;
 		buf_ptr = malloc(buf_expected);
 
@@ -323,12 +341,18 @@ static adv_error mng_read_ihdr(adv_mng* mng, adv_fz* f, const unsigned char* ihd
 		goto err;
 	}
 
+	r = 0;
 	if (mng->pixel == 1)
-		adv_png_unfilter_8(mng->dat_width * mng->pixel, mng->dat_height, mng->dat_ptr, mng->dat_line);
+		r = adv_png_unfilter_8(mng->dat_width * mng->pixel, mng->dat_height, mng->dat_ptr, mng->dat_line);
 	else if (mng->pixel == 3)
-		adv_png_unfilter_24(mng->dat_width * mng->pixel, mng->dat_height, mng->dat_ptr, mng->dat_line);
+		r = adv_png_unfilter_24(mng->dat_width * mng->pixel, mng->dat_height, mng->dat_ptr, mng->dat_line);
 	else if (mng->pixel == 4)
-		adv_png_unfilter_32(mng->dat_width * mng->pixel, mng->dat_height, mng->dat_ptr, mng->dat_line);
+		r = adv_png_unfilter_32(mng->dat_width * mng->pixel, mng->dat_height, mng->dat_ptr, mng->dat_line);
+
+	if (r != 0) {
+		error_set_r(error, "Invalid filter type");
+		goto err;
+	}
 
 	if (adv_png_read_chunk_r(f, &data, &size, &type, error) != 0)
 		goto err;
@@ -614,7 +638,9 @@ static adv_error mng_read_delta(adv_mng* mng, adv_fz* f, unsigned char* dhdr, un
 	if (type == ADV_PNG_CN_IDAT) {
 		unsigned long dlt_size;
 
-		if (pos_x + width > mng->dat_width || pos_y + height > mng->dat_height) {
+		/* use subtractions, because the additions can overflow */
+		if (width > mng->dat_width || pos_x > mng->dat_width - width
+			|| height > mng->dat_height || pos_y > mng->dat_height - height) {
 			error_set_r(error, "Frame not complete in IDAT chunk");
 			goto err_data;
 		}

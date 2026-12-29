@@ -475,7 +475,7 @@ void convert_inplace(const string& path, bool keep_timestamp)
 	struct stat st;
 
 	// temp name of the saved file
-	string path_dst = file_temp(path);
+	string path_dst;
 
 	f_in = fzopen(path.c_str(), "rb");
 	if (!f_in) {
@@ -511,10 +511,7 @@ void convert_inplace(const string& path, bool keep_timestamp)
 			throw error() << "Error seeking " << path;
 		}
 
-		f_out = fzopen(path_dst.c_str(), "wb");
-		if (!f_out) {
-			throw error() << "Failed open for writing " << path_dst;
-		}
+		f_out = png_temp(path, path_dst);
 
 		try {
 			switch (ftype) {

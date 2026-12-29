@@ -2,7 +2,7 @@
 #include "IInOutStreams.h"
 
 HRESULT ISequentialInStream::Read(void *aData, INT aSize, INT* aProcessedSize) {
-	if (aSize > size)
+	if ((UINT32)aSize > size)
 		aSize = size;
 	*aProcessedSize = aSize;
 	memcpy(aData, data, aSize);
@@ -12,7 +12,7 @@ HRESULT ISequentialInStream::Read(void *aData, INT aSize, INT* aProcessedSize) {
 }
 
 HRESULT ISequentialOutStream::Write(const void *aData, INT aSize, INT* aProcessedSize) {
-	if (aSize > size) {
+	if ((UINT32)aSize > size) {
 		overflow = true;
 		aSize = size;
 	}

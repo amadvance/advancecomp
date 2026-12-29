@@ -277,8 +277,9 @@ void adv_png_expand_1(unsigned width, unsigned height, unsigned char* ptr)
  * \param height Height of the image.
  * \param p Data pointer. It must point at the first filter type byte.
  * \param line Scanline size of row.
+ * \return 0 on success, or -1 if a filter type is invalid.
  */
-void adv_png_unfilter_8(unsigned width, unsigned height, unsigned char* p, unsigned line)
+adv_error adv_png_unfilter_8(unsigned width, unsigned height, unsigned char* p, unsigned line)
 {
 	unsigned i, j;
 
@@ -351,10 +352,15 @@ void adv_png_unfilter_8(unsigned width, unsigned height, unsigned char* p, unsig
 				++p;
 				++u;
 			}
+		} else { /* invalid */
+			/* don't continue, as the row alignment would be lost, and "up" would point before the image */
+			return -1;
 		}
 
 		p += line - width - 1;
 	}
+
+	return 0;
 }
 
 /**
@@ -363,8 +369,9 @@ void adv_png_unfilter_8(unsigned width, unsigned height, unsigned char* p, unsig
  * \param height Height of the image.
  * \param p Data pointer. It must point at the first filter type byte.
  * \param line Scanline size of row.
+ * \return 0 on success, or -1 if a filter type is invalid.
  */
-void adv_png_unfilter_24(unsigned width, unsigned height, unsigned char* p, unsigned line)
+adv_error adv_png_unfilter_24(unsigned width, unsigned height, unsigned char* p, unsigned line)
 {
 	unsigned i, j;
 
@@ -439,10 +446,15 @@ void adv_png_unfilter_24(unsigned width, unsigned height, unsigned char* p, unsi
 				++p;
 				++u;
 			}
+		} else { /* invalid */
+			/* don't continue, as the row alignment would be lost, and "up" would point before the image */
+			return -1;
 		}
 
 		p += line - width - 1;
 	}
+
+	return 0;
 }
 
 /**
@@ -451,8 +463,9 @@ void adv_png_unfilter_24(unsigned width, unsigned height, unsigned char* p, unsi
  * \param height Height of the image.
  * \param p Data pointer. It must point at the first filter type byte.
  * \param line Scanline size of row.
+ * \return 0 on success, or -1 if a filter type is invalid.
  */
-void adv_png_unfilter_32(unsigned width, unsigned height, unsigned char* p, unsigned line)
+adv_error adv_png_unfilter_32(unsigned width, unsigned height, unsigned char* p, unsigned line)
 {
 	unsigned i, j;
 
@@ -528,10 +541,15 @@ void adv_png_unfilter_32(unsigned width, unsigned height, unsigned char* p, unsi
 				++p;
 				++u;
 			}
+		} else { /* invalid */
+			/* don't continue, as the row alignment would be lost, and "up" would point before the image */
+			return -1;
 		}
 
 		p += line - width - 1;
 	}
+
+	return 0;
 }
 
 /**
@@ -697,6 +715,12 @@ adv_error adv_png_read_ihdr(
 	}
 	*pix_pixel = pixel;
 
+	/* zero is invalid for the PNG standard, and the unfilter functions expect at least one pixel per row */
+	if (width == 0 || height == 0) {
+		error_set("Invalid image size");
+		goto err;
+	}
+
 	if (width_align < width) {
 		error_unsupported_set("Invalid image size");
 		goto err;
@@ -820,13 +844,18 @@ adv_error adv_png_read_ihdr(
 		}
 
 		if (pixel == 1)
-			adv_png_unfilter_8(width * pixel, height, *dat_ptr, width_align * pixel + 1);
+			r = adv_png_unfilter_8(width * pixel, height, *dat_ptr, width_align * pixel + 1);
 		else if (pixel == 3)
-			adv_png_unfilter_24(width * pixel, height, *dat_ptr, width_align * pixel + 1);
+			r = adv_png_unfilter_24(width * pixel, height, *dat_ptr, width_align * pixel + 1);
 		else if (pixel == 4)
-			adv_png_unfilter_32(width * pixel, height, *dat_ptr, width_align * pixel + 1);
+			r = adv_png_unfilter_32(width * pixel, height, *dat_ptr, width_align * pixel + 1);
 		else {
 			error_set("Unsupported format");
+			goto err_ptr;
+		}
+
+		if (r != 0) {
+			error_set("Invalid filter type");
 			goto err_ptr;
 		}
 	} else if (depth == 4) {
@@ -835,7 +864,10 @@ adv_error adv_png_read_ihdr(
 			goto err_ptr;
 		}
 
-		adv_png_unfilter_8(width_align / 2, height, *dat_ptr, width_align / 2 + 1);
+		if (adv_png_unfilter_8(width_align / 2, height, *dat_ptr, width_align / 2 + 1) != 0) {
+			error_set("Invalid filter type");
+			goto err_ptr;
+		}
 
 		adv_png_expand_4(width_align, height, *dat_ptr);
 	} else if (depth == 2) {
@@ -844,7 +876,10 @@ adv_error adv_png_read_ihdr(
 			goto err_ptr;
 		}
 
-		adv_png_unfilter_8(width_align / 4, height, *dat_ptr, width_align / 4 + 1);
+		if (adv_png_unfilter_8(width_align / 4, height, *dat_ptr, width_align / 4 + 1) != 0) {
+			error_set("Invalid filter type");
+			goto err_ptr;
+		}
 
 		adv_png_expand_2(width_align, height, *dat_ptr);
 	} else if (depth == 1) {
@@ -853,7 +888,10 @@ adv_error adv_png_read_ihdr(
 			goto err_ptr;
 		}
 
-		adv_png_unfilter_8(width_align / 8, height, *dat_ptr, width_align / 8 + 1);
+		if (adv_png_unfilter_8(width_align / 8, height, *dat_ptr, width_align / 8 + 1) != 0) {
+			error_set("Invalid filter type");
+			goto err_ptr;
+		}
 
 		adv_png_expand_1(width_align, height, *dat_ptr);
 	}

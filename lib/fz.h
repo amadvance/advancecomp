@@ -84,6 +84,7 @@ typedef struct adv_fz_struct {
 /*@{*/
 
 adv_fz* fzopen(const char* file, const char* mode);
+adv_fz* fzopenfile(FILE* file);
 adv_fz* fzopennullwrite(const char* file, const char* mode);
 adv_fz* fzopenzipuncompressed(const char* file, off_t offset, unsigned size);
 adv_fz* fzopenzipcompressed(const char* file, off_t offset, unsigned size_compressed, unsigned size_uncompressed);

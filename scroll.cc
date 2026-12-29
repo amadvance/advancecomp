@@ -224,7 +224,14 @@ static void compare(adv_scroll* scroll, int* x, int* y, unsigned width, unsigned
 	total = width * height;
 
 	for (i = -scroll->range_dx; i <= scroll->range_dx; ++i) {
+		/* skip the shifts without any overlap between the images */
+		if ((unsigned)abs(i) >= width)
+			continue;
+
 		for (j = -scroll->range_dy; j <= scroll->range_dy; ++j) {
+			if ((unsigned)abs(j) >= height)
+				continue;
+
 			if ((j || i) && (abs(i) + abs(j) <= scroll->range_limit)) {
 				unsigned count;
 
@@ -270,6 +277,7 @@ void scroll_analyze(adv_scroll* scroll, unsigned pix_width, unsigned pix_height,
 	unsigned char* ptr;
 	unsigned scanline;
 	unsigned i;
+	bool same;
 
 	scanline = pix_width * pix_pixel;
 	ptr = data_alloc(pix_height * scanline);
@@ -282,7 +290,13 @@ void scroll_analyze(adv_scroll* scroll, unsigned pix_width, unsigned pix_height,
 	scroll->pre_ptr = scroll->cur_ptr;
 	scroll->cur_ptr = ptr;
 
-	if (scroll->pre_ptr && scroll->cur_ptr) {
+	/* images of different format cannot be compared */
+	same = pix_width == scroll->cur_width && pix_height == scroll->cur_height && pix_pixel == scroll->cur_pixel;
+	scroll->cur_width = pix_width;
+	scroll->cur_height = pix_height;
+	scroll->cur_pixel = pix_pixel;
+
+	if (scroll->pre_ptr && scroll->cur_ptr && same) {
 		int x;
 		int y;
 		compare(scroll, &x, &y, pix_width, pix_height, scroll->pre_ptr, scroll->cur_ptr, pix_pixel, scanline);
@@ -337,6 +351,9 @@ adv_scroll* scroll_init(int dx, int dy, int limit)
 
 	scroll->cur_ptr = 0;
 	scroll->pre_ptr = 0;
+	scroll->cur_width = 0;
+	scroll->cur_height = 0;
+	scroll->cur_pixel = 0;
 
 	return scroll;
 }

@@ -31,6 +31,57 @@
 using namespace std;
 
 /**
+ * Create and open for writing a new temporary file, like file_temp().
+ */
+adv_fz* png_temp(const string& path, string& path_temp)
+{
+	FILE* file = file_temp(path, path_temp);
+
+	adv_fz* f = fzopenfile(file);
+	if (!f) {
+		fclose(file);
+		remove(path_temp.c_str());
+		throw error() << "Low memory";
+	}
+
+	return f;
+}
+
+/**
+ * Compute the size in bytes of an image, checking for overflow.
+ * An image read correctly can overflow when converted to more bytes per pixel.
+ * \param extra Additional bytes for each row, like the PNG filter byte.
+ * \param scanline Where to put the size in bytes of a row.
+ */
+unsigned png_image_size(unsigned long long width, unsigned long long height, unsigned pixel, unsigned extra, unsigned& scanline)
+{
+	unsigned long long line = width * pixel + extra;
+
+	if (line > UINT_MAX || (height != 0 && line > UINT_MAX / height)) {
+		throw error_unsupported() << "Image too big";
+	}
+
+	scanline = line;
+
+	return line * height;
+}
+
+/**
+ * Copy a palette filling the missing colors with black.
+ * The pixels can use any index, also the ones not present in the palette.
+ * \param dst_ptr Destination palette of 256 * 3 bytes.
+ */
+void png_palette_pad(unsigned char* dst_ptr, const unsigned char* pal_ptr, unsigned pal_size)
+{
+	if (pal_size > 256 * 3)
+		pal_size = 256 * 3;
+
+	memset(dst_ptr, 0, 256 * 3);
+	if (pal_size)
+		memcpy(dst_ptr, pal_ptr, pal_size);
+}
+
+/**
  * Prepare the uncompressed IDAT data of a rectangle of the image.
  * Each row is prefixed with the PNG filter byte 0 (no filter), followed
  * by the raw pixels of the row.
@@ -42,8 +93,7 @@ void png_filter(data_ptr& fil_ptr, unsigned& fil_size, const unsigned char* img_
 	unsigned i;
 	unsigned char* p0;
 
-	fil_scanline = dx * img_pixel + 1;
-	fil_size = dy * fil_scanline;
+	fil_size = png_image_size(dx, dy, img_pixel, 1, fil_scanline);
 
 	fil_ptr = data_alloc(fil_size);
 
@@ -72,8 +122,7 @@ void png_filter_delta(data_ptr& fil_ptr, unsigned& fil_size, const unsigned char
 	unsigned i;
 	unsigned char* p0;
 
-	fil_scanline = dx * img_pixel + 1;
-	fil_size = dy * fil_scanline;
+	fil_size = png_image_size(dx, dy, img_pixel, 1, fil_scanline);
 
 	fil_ptr = data_alloc(fil_size);
 
@@ -335,9 +384,13 @@ void png_print_chunk(unsigned type, unsigned char* data, unsigned size)
 		while (i + 1 < size) {
 			unsigned ssize;
 			cout << " " << (unsigned)data[i] << ":" << (unsigned)data[i + 1];
-			if (data[0] == 0 || data[1] == 1)
+			if (data[i + 1] < data[i]) {
+				cout << " invalid range";
+				break;
+			}
+			if (data[0] == 0 || data[0] == 1)
 				ssize = 3;
-			else if (data[0] == 2 || data[1] == 3)
+			else if (data[0] == 2 || data[0] == 3)
 				ssize = 1;
 			else
 				ssize = 4;
@@ -419,9 +472,11 @@ void png_convert_4(
 	unsigned char* pal_ptr, unsigned pal_size,
 	unsigned char** dst_ptr, unsigned* dst_pixel, unsigned* dst_scanline)
 {
+	unsigned dst_size;
+
 	*dst_pixel = 4;
-	*dst_scanline = 4 * pix_width;
-	*dst_ptr = (unsigned char*)malloc(*dst_scanline * pix_height);
+	dst_size = png_image_size(pix_width, pix_height, 4, 0, *dst_scanline);
+	*dst_ptr = data_alloc(dst_size);
 
 	if (pix_pixel == 3) {
 		unsigned i, j;
@@ -438,12 +493,16 @@ void png_convert_4(
 			}
 		}
 	} else if (pix_pixel == 1) {
+		unsigned char col_ptr[256 * 3];
 		unsigned i, j;
+
+		png_palette_pad(col_ptr, pal_ptr, pal_size);
+
 		for (i = 0; i < pix_height; ++i) {
 			const unsigned char* p0 = pix_ptr + i * pix_scanline;
 			unsigned char* p1 = *dst_ptr + i * *dst_scanline;
 			for (j = 0; j < pix_width; ++j) {
-				unsigned char* c = &pal_ptr[p0[0] * 3];
+				unsigned char* c = &col_ptr[p0[0] * 3];
 				p1[0] = c[0];
 				p1[1] = c[1];
 				p1[2] = c[2];

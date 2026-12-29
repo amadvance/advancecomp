@@ -48,6 +48,9 @@ void zip_entry::uncompressed_read(unsigned char* uncompressed_data) const
 			throw error_invalid() << "Invalid compressed data on file " << name_get();
 		}
 	} else if (info.compression_method == ZIP_METHOD_STORE) {
+		if (compressed_size_get() != uncompressed_size_get()) {
+			throw error_invalid() << "Invalid stored size on file " << name_get();
+		}
 		memcpy(uncompressed_data, data, uncompressed_size_get());
 	} else {
 		throw error_unsupported() << "Unsupported compression method on file " << name_get();

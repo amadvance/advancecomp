@@ -3,12 +3,22 @@
 
 #include "Portable.h"
 
+/*
+ * Max size supported by the encoders. The match finder uses signed 32 bits
+ * positions, that can go over the end of the data for the size of its buffers.
+ */
+const UINT32 kEncoderSizeMax = 0x7F000000;
+
+/*
+ * The sizes of the streams are unsigned, because INT is signed, and it cannot
+ * represent sizes over 2 GB.
+ */
 class ISequentialInStream
 {
 	const char* data;
-	INT size;
+	UINT32 size;
 public:
-	ISequentialInStream(const char* Adata, INT Asize) : data(Adata), size(Asize) { }
+	ISequentialInStream(const char* Adata, UINT32 Asize) : data(Adata), size(Asize) { }
 
 	HRESULT Read(void *aData, INT aSize, INT *aProcessedSize);
 };
@@ -16,14 +26,14 @@ public:
 class ISequentialOutStream
 {
 	char* data;
-	INT size;
+	UINT32 size;
 	bool overflow;
-	INT total;
+	UINT32 total;
 public:
-	ISequentialOutStream(char* Adata, unsigned Asize) : data(Adata), size(Asize), overflow(false), total(0) { }
+	ISequentialOutStream(char* Adata, UINT32 Asize) : data(Adata), size(Asize), overflow(false), total(0) { }
 
 	bool overflow_get() const { return overflow; }
-	INT size_get() const { return total; }
+	UINT32 size_get() const { return total; }
 
 	HRESULT Write(const void *aData, INT aSize, INT *aProcessedSize);
 };

@@ -117,24 +117,28 @@ static bool mng_write_reduce(adv_mng_write* mng, data_ptr& out_ptr, unsigned& ou
 	return true;
 }
 
-static void mng_write_expand(adv_mng_write* mng, data_ptr& out_ptr, unsigned& out_scanline, const unsigned char* img_ptr, unsigned img_scanline, unsigned char* pal_ptr)
+static void mng_write_expand(adv_mng_write* mng, data_ptr& out_ptr, unsigned& out_scanline, const unsigned char* img_ptr, unsigned img_scanline, unsigned char* pal_ptr, unsigned pal_size)
 {
+	unsigned char col_ptr[256 * 3];
 	unsigned char* new_ptr;
+	unsigned new_size;
 	unsigned new_scanline;
 	unsigned i, j;
 
+	png_palette_pad(col_ptr, pal_ptr, pal_size);
+
 	/* create the new bitmap */
-	new_scanline = mng->width * 3;
-	new_ptr = data_alloc(mng->height * new_scanline);
+	new_size = png_image_size(mng->width, mng->height, 3, 0, new_scanline);
+	new_ptr = data_alloc(new_size);
 
 	for (i = 0; i < mng->height; ++i) {
 		unsigned char* p0 = new_ptr + i * new_scanline;
 		const unsigned char* p1 = img_ptr + i * img_scanline;
 		for (j = 0; j < mng->width; ++j) {
 			unsigned k = 3 * *p1;
-			p0[0] = pal_ptr[k];
-			p0[1] = pal_ptr[k + 1];
-			p0[2] = pal_ptr[k + 2];
+			p0[0] = col_ptr[k];
+			p0[1] = col_ptr[k + 1];
+			p0[2] = col_ptr[k + 2];
 			p0 += 3;
 			++p1;
 		}
@@ -694,6 +698,8 @@ static void mng_write_image_setup(adv_mng_write* mng, adv_fz* f, unsigned width,
 	}
 
 	if (mng->first) {
+		unsigned scroll_size;
+
 		switch (pixel) {
 		case 1 :
 			if (mng->expand)
@@ -712,13 +718,13 @@ static void mng_write_image_setup(adv_mng_write* mng, adv_fz* f, unsigned width,
 			break;
 		}
 
-		mng->line = mng->pixel * (mng->width + mng->scroll_width);
-		mng->scroll_ptr = data_alloc((mng->height + mng->scroll_height) * mng->line);
+		scroll_size = png_image_size((unsigned long long)mng->width + mng->scroll_width, (unsigned long long)mng->height + mng->scroll_height, mng->pixel, 0, mng->line);
+		mng->scroll_ptr = data_alloc(scroll_size);
 		mng->current_ptr = mng->scroll_ptr + mng->scroll_x * mng->pixel + mng->scroll_y * mng->line;
 		mng->current_x = mng->scroll_x;
 		mng->current_y = mng->scroll_y;
 
-		memset(mng->scroll_ptr, 0, (mng->height + mng->scroll_height) * mng->line);
+		memset(mng->scroll_ptr, 0, scroll_size);
 		memset(mng->pal_ptr, 0, sizeof(mng->pal_ptr));
 	}
 }
@@ -762,10 +768,15 @@ void mng_write_image(adv_mng_write* mng, adv_fz* f, unsigned* fc, unsigned width
 		data_ptr new_ptr;
 		unsigned new_scanline;
 
+		/* the palette functions work only with complete colors, and it's not checked reading a PNG */
+		if (pal_size % 3 != 0 || pal_size > 256 * 3) {
+			throw error_invalid() << "Invalid palette size";
+		}
+
 		if (!mng->expand) {
 			mng_write_image_raw(mng, f, fc, width, height, pixel, img_ptr, img_scanline, pal_ptr, pal_size, shift_x, shift_y);
 		} else {
-			mng_write_expand(mng, new_ptr, new_scanline, img_ptr, img_scanline, pal_ptr);
+			mng_write_expand(mng, new_ptr, new_scanline, img_ptr, img_scanline, pal_ptr, pal_size);
 			mng_write_image_raw(mng, f, fc, width, height, 3, new_ptr, new_scanline, 0, 0, shift_x, shift_y);
 		}
 	} else if (pixel == 3) {

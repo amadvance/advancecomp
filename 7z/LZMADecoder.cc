@@ -8,7 +8,8 @@ namespace NLZMA {
 
 HRESULT CDecoder::SetDictionarySize(INT aDictionarySize)
 {
-  if (aDictionarySize > (1 << kDicLogSizeMax))
+  /* the size is read from the file, and it can also be negative */
+  if (aDictionarySize < 0 || aDictionarySize > (1 << kDicLogSizeMax))
     return E_INVALIDARG;
   
   INT aWindowReservSize = MyMax(aDictionarySize, INT(1 << 21));
@@ -149,6 +150,9 @@ HRESULT CDecoder::CodeReal(ISequentialInStream *anInStream,
           {
             if(m_MatchRepShortChoiceDecoders[aState.m_Index][aPosState].Decode(&m_RangeDecoder) == 0)
             {
+              /* there is nothing to repeat at the start of the data */
+              if (aRepDistances[0] >= aNowPos64)
+                throw E_INVALIDDATA;
               aState.UpdateShortRep();
               aPreviousByte = m_OutWindowStream.GetOneByte(0 - aRepDistances[0] - 1);
               m_OutWindowStream.PutOneByte(aPreviousByte);
@@ -188,6 +192,9 @@ HRESULT CDecoder::CodeReal(ISequentialInStream *anInStream,
           aLen = kMatchMinLen + m_LenDecoder.Decode(&m_RangeDecoder, aPosState);
           aState.UpdateMatch();
           INT aPosSlot = m_PosSlotDecoder[GetLenToPosState(aLen)].Decode(&m_RangeDecoder);
+          /* the slot has 6 bits, but the table is limited by the max dictionary size */
+          if (aPosSlot >= kDistTableSizeMax)
+            throw E_INVALIDDATA;
           if (aPosSlot >= kStartPosModelIndex)
           {
             aDistance = kDistStart[aPosSlot];
@@ -210,7 +217,8 @@ HRESULT CDecoder::CodeReal(ISequentialInStream *anInStream,
           
           aRepDistances[0] = aDistance;
         }
-        if (aDistance >= aNowPos64)
+        /* the window keeps only the data in the dictionary */
+        if (aDistance >= aNowPos64 || aDistance >= m_DictionarySize)
           throw E_INVALIDDATA;
         m_OutWindowStream.CopyBackBlock(aDistance, aLen);
         aNowPos64 += aLen;

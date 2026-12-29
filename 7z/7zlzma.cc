@@ -4,6 +4,9 @@
 #include "LZMADecoder.h"
 
 bool compress_lzma_7z(const unsigned char* in_data, unsigned in_size, unsigned char* out_data, unsigned& out_size, unsigned algo, unsigned dictionary_size, unsigned num_fast_bytes) throw () {
+	if (in_size > kEncoderSizeMax)
+		return false;
+
 	try {
 		NCompress::NLZMA::CEncoder cc;
 

@@ -37,6 +37,11 @@ inline void throw_png_error()
 		throw error() << error_get();
 }
 
+adv_fz* png_temp(const std::string& path, std::string& path_temp);
+
+unsigned png_image_size(unsigned long long width, unsigned long long height, unsigned pixel, unsigned extra, unsigned& scanline);
+void png_palette_pad(unsigned char* dst_ptr, const unsigned char* pal_ptr, unsigned pal_size);
+
 void png_print_chunk(unsigned type, unsigned char* data, unsigned size);
 
 void png_filter(

@@ -1,7 +1,7 @@
 Name
 	advcomp - History For AdvanceCOMP
 
-AdvanceCOMP Version 3.0 (WIP)
+AdvanceCOMP Version 3.0 2027/01
 	) Faster advmng recompression. A fast compression test chooses between
 		the delta and the replacement image of each frame, avoiding in most
 		cases to compress both, and almost halving the compression time.
@@ -14,9 +14,29 @@ AdvanceCOMP Version 3.0 (WIP)
 		alpha [Wolf].
 	) Update zopfli to 1.0.3 and to its most recent commit ccf9f05.
 	) Fixed a misaligned memory access in zopfli.
+	) Fixed out of bounds memory accesses in advmng with invalid MNG files
+		having a second IHDR of a different size, a delta image out of
+		the frame, or a reversed palette range [Anuragh K.P].
+	) Fixed an out of bounds memory read in advzip with invalid ZIP files
+		having different sizes for a stored file [Anuragh K.P].
+	) Fixed other out of bounds memory accesses in advpng and advmng with
+		incomplete palettes, too big images, and images with zero width
+		or height [Anuragh K.P].
+	) Fixed an out of bounds memory read in advpng and advmng with invalid
+		filter types, that could copy unrelated memory in the output.
+	) Fixed advzip -x to never write files outside the current directory.
+		Absolute paths are extracted as relative ones, and archives with
+		".." in the paths are refused.
+	) Fixed the temporary files to never overwrite existing files or follow
+		symbolic links created by other users in the same directory.
+	) Fixed out of bounds memory reads in the advmng scroll detection with
+		images smaller than the scroll range, or of different sizes.
 	) Build with -O3 if supported by the compiler.
 	) Fixed advzip to not delete archives containing only empty files or
 		directories, and to create them with the -a option [bug #234].
+	) Fixed SourceForge bugs #258, #259, #271, #272, #277, #278, #280,
+		#283, #284, #285, #293, #294, #295, #296, #297, #298, #299,
+		#311, #312.
 
 AdvanceCOMP Version 2.6 2023/10
 	) Update libdeflate to 1.19 [Darik Horn]

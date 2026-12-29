@@ -307,13 +307,48 @@ string file_randomize(const string& path, int n) throw ()
 	return os.str();
 }
 
-string file_temp(const string& path) throw ()
+/**
+ * Create and open for writing a new temporary file in the same directory of the specified path.
+ * An existing file is never opened, and a symbolic link is never followed, because
+ * other users may be able to write in the same directory, and the name is predictable.
+ * \param path Path of the file that the temporary one is going to replace.
+ * \param path_temp Where to put the path of the temporary file.
+ * \return The opened file.
+ */
+FILE* file_temp(const string& path, string& path_temp)
 {
-	ostringstream os;
+	int flags = O_WRONLY | O_CREAT | O_EXCL;
+#ifdef O_BINARY
+	flags |= O_BINARY;
+#endif
 
-	os << path << ".tmp" << time(0) << ends;
+	for (unsigned i = 0; i < 1000; ++i) {
+		ostringstream os;
 
-	return os.str();
+		os << path << ".tmp" << time(0);
+		if (i)
+			os << "." << i;
+
+		// same permissions of fopen()
+		int fd = open(os.str().c_str(), flags, 0666);
+		if (fd < 0) {
+			if (errno == EEXIST)
+				continue;
+			throw error() << "Failed open for writing " << os.str();
+		}
+
+		FILE* f = fdopen(fd, "wb");
+		if (!f) {
+			close(fd);
+			remove(os.str().c_str());
+			throw error() << "Failed open for writing " << os.str();
+		}
+
+		path_temp = os.str();
+		return f;
+	}
+
+	throw error() << "Failed creation of a temporary file for " << path;
 }
 
 /**

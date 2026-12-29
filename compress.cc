@@ -234,6 +234,9 @@ bool decompress_bzip2(const unsigned char* in_data, unsigned in_size, unsigned c
 
 bool compress_zlib(shrink_t level, unsigned char* out_data, unsigned& out_size, const unsigned char* in_data, unsigned in_size)
 {
+	/* if no compressor succeeds, the output is not set */
+	bool done = false;
+
 	if (level.level == shrink_insane) {
 		ZopfliOptions opt_zopfli;
 		unsigned char* data;
@@ -250,6 +253,7 @@ bool compress_zlib(shrink_t level, unsigned char* out_data, unsigned& out_size, 
 		if (size < out_size) {
 			memcpy(out_data, data, size);
 			out_size = static_cast<unsigned>(size);
+			done = true;
 		}
 
 		free(data);
@@ -278,11 +282,14 @@ bool compress_zlib(shrink_t level, unsigned char* out_data, unsigned& out_size, 
 		if (compress_rfc1950_7z(in_data, in_size, data, size, sz_passes, sz_fastbytes)) {
 			memcpy(out_data, data, size);
 			out_size = size;
+			done = true;
 		}
 
 		data_free(data);
 
-		return true;
+		/* 7z doesn't support big sizes, in such case continue with libdeflate */
+		if (done)
+			return true;
 	}
 
 	if (level.level == shrink_normal || level.level == shrink_extra || level.level == shrink_insane) {
@@ -312,11 +319,10 @@ bool compress_zlib(shrink_t level, unsigned char* out_data, unsigned& out_size, 
 		if (compress_rfc1950_libdeflate(in_data, in_size, data, size, compression_level)) {
 			memcpy(out_data, data, size);
 			out_size = size;
+			done = true;
 		}
 
 		data_free(data);
-
-		return true;
 	}
 
 	if (level.level == shrink_none || level.level == shrink_fast) {
@@ -339,16 +345,20 @@ bool compress_zlib(shrink_t level, unsigned char* out_data, unsigned& out_size, 
 		if (compress_rfc1950_zlib(in_data, in_size, data, size, libz_level, Z_DEFAULT_STRATEGY, MAX_MEM_LEVEL)) {
 			memcpy(out_data, data, size);
 			out_size = size;
+			done = true;
 		}
 
 		data_free(data);
 	}
 
-	return true;
+	return done;
 }
 
 bool compress_deflate(shrink_t level, unsigned char* out_data, unsigned& out_size, const unsigned char* in_data, unsigned in_size)
 {
+	/* if no compressor succeeds, the output is not set */
+	bool done = false;
+
 	if (level.level == shrink_insane) {
 		ZopfliOptions opt_zopfli;
 		unsigned char* data;
@@ -365,6 +375,7 @@ bool compress_deflate(shrink_t level, unsigned char* out_data, unsigned& out_siz
 		if (size < out_size) {
 			memcpy(out_data, data, size);
 			out_size = static_cast<unsigned>(size);
+			done = true;
 		}
 
 		free(data);
@@ -397,6 +408,7 @@ bool compress_deflate(shrink_t level, unsigned char* out_data, unsigned& out_siz
 		if (compress_deflate_libdeflate(in_data, in_size, data, size, compression_level)) {
 			memcpy(out_data, data, size);
 			out_size = size;
+			done = true;
 		}
 
 		data_free(data);
@@ -422,12 +434,13 @@ bool compress_deflate(shrink_t level, unsigned char* out_data, unsigned& out_siz
 		if (compress_deflate_zlib(in_data, in_size, data, size, libz_level, Z_DEFAULT_STRATEGY, MAX_MEM_LEVEL)) {
 			memcpy(out_data, data, size);
 			out_size = size;
+			done = true;
 		}
 
 		data_free(data);
 	}
 
-	return true;
+	return done;
 }
 
 unsigned oversize_deflate(unsigned size)
