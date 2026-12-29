@@ -23,6 +23,8 @@
 #include "compress.h"
 #include "data.h"
 
+#include <new>
+
 bool decompress_deflate_zlib(const unsigned char* in_data, unsigned in_size, unsigned char* out_data, unsigned out_size)
 {
 	z_stream stream;
@@ -185,6 +187,8 @@ bool compress_deflate_libdeflate(const unsigned char* in_data, unsigned in_size,
 	struct libdeflate_compressor* compressor;
 
 	compressor = libdeflate_alloc_compressor(compression_level);
+	if (!compressor)
+		throw std::bad_alloc();
 
 	out_size = libdeflate_deflate_compress(compressor, in_data, in_size, out_data, out_size);
 
@@ -201,6 +205,8 @@ bool compress_rfc1950_libdeflate(const unsigned char* in_data, unsigned in_size,
 	struct libdeflate_compressor* compressor;
 
 	compressor = libdeflate_alloc_compressor(compression_level);
+	if (!compressor)
+		throw std::bad_alloc();
 
 	out_size = libdeflate_zlib_compress(compressor, in_data, in_size, out_data, out_size);
 
