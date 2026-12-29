@@ -223,8 +223,10 @@ void read_deflate(adv_fz* f_in, unsigned size, unsigned char*& res_data, unsigne
 			if (run > BLOCK_SIZE)
 				run = BLOCK_SIZE;
 			size -= run;
-			if (fzread(block, run, 1, f_in) != 1)
+			if (fzread(block, run, 1, f_in) != 1) {
+				inflateEnd(&z);
 				throw error() << "Error reading";
+			}
 			z.next_in = block;
 			z.avail_in = run;
 		}
@@ -278,12 +280,13 @@ void read_deflate(adv_fz* f_in, unsigned size, unsigned char*& res_data, unsigne
 	list.join(z, res_data, res_size);
 }
 
-void read_idat(adv_fz* f, unsigned char*& data, unsigned& size, unsigned& type, unsigned char*& res_data, unsigned& res_size)
+void read_idat(adv_fz* f, data_ptr& data, unsigned& size, unsigned& type, unsigned char*& res_data, unsigned& res_size)
 {
 	z_stream z;
 	block_list list;
 	int r;
-	unsigned char* next_data;
+	unsigned char* next_data_ext;
+	data_ptr next_data;
 	unsigned next_size;
 	unsigned next_type;
 
@@ -294,25 +297,25 @@ void read_idat(adv_fz* f, unsigned char*& data, unsigned& size, unsigned& type, 
 	z.next_in = data;
 	z.avail_in = size;
 
-	if (adv_png_read_chunk(f, &next_data, &next_size, &next_type) != 0) {
+	if (adv_png_read_chunk(f, &next_data_ext, &next_size, &next_type) != 0) {
 		throw_png_error();
 	}
+	next_data = next_data_ext;
 
 	r = inflateInit(&z);
 
 	while (r == Z_OK && (next_type == ADV_PNG_CN_IDAT || z.avail_in != 0 || z.avail_out == 0)) {
 		if (z.avail_in == 0 && next_type == ADV_PNG_CN_IDAT) {
-			free(data);
-
 			data = next_data;
 			size = next_size;
 			z.next_in = data;
 			z.avail_in = size;
 
-			if (adv_png_read_chunk(f, &next_data, &next_size, &next_type) != 0) {
+			if (adv_png_read_chunk(f, &next_data_ext, &next_size, &next_type) != 0) {
 				inflateEnd(&z);
 				throw_png_error();
 			}
+			next_data = next_data_ext;
 		}
 
 		if (z.avail_out == 0) {
@@ -337,8 +340,6 @@ void read_idat(adv_fz* f, unsigned char*& data, unsigned& size, unsigned& type, 
 		throw error() << "Invalid compressed data";
 	}
 
-	free(data);
-
 	data = next_data;
 	size = next_size;
 	type = next_type;
@@ -348,48 +349,47 @@ void read_idat(adv_fz* f, unsigned char*& data, unsigned& size, unsigned& type, 
 
 void convert_dat(adv_fz* f_in, adv_fz* f_out, unsigned end)
 {
-	unsigned char* data;
+	unsigned char* data_ext;
 	unsigned type;
 	unsigned size;
 
 	while (1) {
-		if (adv_png_read_chunk(f_in, &data, &size, &type) != 0) {
+		if (adv_png_read_chunk(f_in, &data_ext, &size, &type) != 0) {
 			throw_png_error();
 		}
 
+		data_ptr data(data_ext);
+
 		if (type == ADV_PNG_CN_IDAT) {
-			unsigned char* res_data;
+			unsigned char* res_data_ext;
 			unsigned res_size;
 
-			read_idat(f_in, data, size, type, res_data, res_size);
+			read_idat(f_in, data, size, type, res_data_ext, res_size);
+
+			data_ptr res_data(res_data_ext);
 
 			unsigned cmp_size = oversize_zlib(res_size);
 			if (cmp_size < res_size) {
-				data_free(res_data);
 				throw error_unsupported() << "Data size bigger than 4GB is not supported";
 			}
 
-			unsigned char* cmp_data = data_alloc(cmp_size);
+			data_ptr cmp_data(data_alloc(cmp_size));
 
 			if (!compress_zlib(opt_level, cmp_data, cmp_size, res_data, res_size)) {
 				throw error() << "Error compressing";
 			}
 
-			data_free(res_data);
+			// free it now to use less memory
+			res_data = 0;
 
 			if (adv_png_write_chunk(f_out, ADV_PNG_CN_IDAT, cmp_data, cmp_size, 0) != 0) {
 				throw_png_error();
 			}
-
-			data_free(cmp_data);
-
 		}
 
 		if (adv_png_write_chunk(f_out, type, data, size, 0) != 0) {
 			throw_png_error();
 		}
-
-		free(data);
 
 		if (type == end)
 			break;
@@ -477,29 +477,29 @@ void convert_gz(adv_fz* f_in, adv_fz* f_out)
 		throw error_unsupported() << "File bigger than 4GB is not supported";
 	}
 
-	unsigned char* res_data;
+	unsigned char* res_data_ext;
 	unsigned res_size;
-	read_deflate(f_in, size, res_data, res_size);
+	read_deflate(f_in, size, res_data_ext, res_size);
+
+	data_ptr res_data(res_data_ext);
 
 	unsigned cmp_size = oversize_deflate(res_size);
 	if (cmp_size < res_size) {
-		data_free(res_data);
 		throw error_unsupported() << "Data size bigger than 4GB is not supported";
 	}
 
-	unsigned char* cmp_data = data_alloc(cmp_size);
+	data_ptr cmp_data(data_alloc(cmp_size));
 
 	unsigned crc = crc32(0, res_data, res_size);
 
 	if (!compress_deflate(opt_level, cmp_data, cmp_size, res_data, res_size))
 		throw error() << "Error compressing";
 
-	data_free(res_data);
+	// free it now to use less memory
+	res_data = 0;
 
 	if (fzwrite(cmp_data, cmp_size, 1, f_out) != 1)
 		throw error() << "Error writing";
-
-	data_free(cmp_data);
 
 	unsigned char footer[8];
 

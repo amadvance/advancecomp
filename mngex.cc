@@ -846,6 +846,8 @@ adv_mng_write* mng_write_init(adv_mng_type type, shrink_t level, adv_bool reduce
 	adv_mng_write* mng;
 
 	mng = (adv_mng_write*)malloc(sizeof(adv_mng_write));
+	if (!mng)
+		return 0;
 
 	mng->type = type;
 	mng->level = level;

@@ -52,6 +52,28 @@ adv_mng_type opt_type;
 bool opt_force;
 bool opt_crc;
 
+/**
+ * Owner of the scroll info. It's freed at the end of the scope, also on error.
+ */
+class scroll_info_ptr {
+	adv_scroll_info* info;
+
+	scroll_info_ptr(const scroll_info_ptr&);
+	void operator=(const scroll_info_ptr&);
+public:
+	scroll_info_ptr() : info(0) { }
+	~scroll_info_ptr() { if (info) scroll_info_done(info); }
+
+	// to use only once
+	void operator=(adv_scroll_info* Ainfo) { info = Ainfo; }
+
+	operator adv_scroll_info*()
+	{
+		return info;
+	}
+	adv_scroll_info* operator->() { return info; }
+};
+
 void clear_line()
 {
 	cout << "                                                              \r";
@@ -65,12 +87,13 @@ adv_scroll_info* analyze_f_mng(adv_fz* f)
 	int dx = 0;
 	int dy = 0;
 
+	scroll = scroll_init(opt_dx, opt_dy, opt_limit);
+
 	mng = adv_mng_init(f);
 	if (!mng) {
+		scroll_done(scroll);
 		throw error() << "Error in the mng stream";
 	}
-
-	scroll = scroll_init(opt_dx, opt_dy, opt_limit);
 
 	counter = 0;
 
@@ -456,6 +479,7 @@ void convert_f_mng(adv_fz* f_in, adv_fz* f_out, unsigned* filec, unsigned* frame
 
 	mng_write = mng_write_init(opt_type, opt_level, reduce, expand);
 	if (!mng_write) {
+		adv_mng_done(mng);
 		throw error() << "Error in the mng stream";
 	}
 
@@ -519,6 +543,8 @@ void convert_f_mng(adv_fz* f_in, adv_fz* f_out, unsigned* filec, unsigned* frame
 				cout.flush();
 			}
 		}
+
+		mng_write_footer(mng_write, f_out, filec);
 	} catch (...) {
 		adv_mng_done(mng);
 		mng_write_done(mng_write);
@@ -527,8 +553,6 @@ void convert_f_mng(adv_fz* f_in, adv_fz* f_out, unsigned* filec, unsigned* frame
 		}
 		throw;
 	}
-
-	mng_write_footer(mng_write, f_out, filec);
 
 	adv_mng_done(mng);
 	mng_write_done(mng_write);
@@ -548,7 +572,7 @@ void convert_f_mng(adv_fz* f_in, adv_fz* f_out, unsigned* filec, unsigned* frame
  */
 void convert_mng(const string& path_src, string& path_dst)
 {
-	adv_scroll_info* info;
+	scroll_info_ptr info;
 	bool reduce;
 	bool expand;
 
@@ -560,11 +584,8 @@ void convert_mng(const string& path_src, string& path_dst)
 		throw error() << "The --scroll and --lc options are incompatible";
 	}
 
-	if (opt_scroll) {
+	if (opt_scroll)
 		info = analyze_mng(path_src);
-	} else {
-		info = 0;
-	}
 
 	if (opt_reduce) {
 		reduce = is_reducible_mng(path_src);
@@ -606,9 +627,6 @@ void convert_mng(const string& path_src, string& path_dst)
 	}
 
 	fzclose(f_in);
-
-	if (info)
-		scroll_info_done(info);
 
 	// the last data is written only now, don't replace the original if it fails
 	if (fzclose(f_out) != 0) {
@@ -699,89 +717,99 @@ void extract(const string& path_src)
 
 	mng = adv_mng_init(f_in);
 	if (!mng) {
+		fzclose(f_in);
 		throw error() << "Error in the mng stream";
 	}
 
 	counter = 0;
 	first_tick = 1;
 
-	while (1) {
-		unsigned pix_width;
-		unsigned pix_height;
-		unsigned char* pix_ptr;
-		unsigned pix_pixel;
-		unsigned pix_scanline;
-		unsigned char* dat_ptr_ext;
-		unsigned dat_size;
-		unsigned char* pal_ptr_ext;
-		unsigned pal_size;
-		unsigned tick;
-		unsigned char* dst_ptr;
-		unsigned dst_pixel;
-		unsigned dst_scanline;
-		int r;
+	try {
+		while (1) {
+			unsigned pix_width;
+			unsigned pix_height;
+			unsigned char* pix_ptr;
+			unsigned pix_pixel;
+			unsigned pix_scanline;
+			unsigned char* dat_ptr_ext;
+			unsigned dat_size;
+			unsigned char* pal_ptr_ext;
+			unsigned pal_size;
+			unsigned tick;
+			unsigned char* dst_ptr_ext;
+			unsigned dst_pixel;
+			unsigned dst_scanline;
+			int r;
 
-		r = adv_mng_read(mng, &pix_width, &pix_height, &pix_pixel, &dat_ptr_ext, &dat_size, &pix_ptr, &pix_scanline, &pal_ptr_ext, &pal_size, &tick, f_in);
-		if (r < 0) {
-			throw_png_error();
+			r = adv_mng_read(mng, &pix_width, &pix_height, &pix_pixel, &dat_ptr_ext, &dat_size, &pix_ptr, &pix_scanline, &pal_ptr_ext, &pal_size, &tick, f_in);
+			if (r < 0) {
+				throw_png_error();
+			}
+			if (r > 0)
+				break;
+
+			data_ptr dat_ptr(dat_ptr_ext);
+			data_ptr pal_ptr(pal_ptr_ext);
+
+			if (counter == 0) {
+				first_tick = tick;
+				if (!first_tick)
+					first_tick = 1;
+			}
+
+			ostringstream path_dst;
+			path_dst << base << "-";
+
+			// not optimal code for g++ 2.95.3
+			path_dst.setf(ios::right, ios::adjustfield);
+
+			path_dst << setw(8) << setfill('0') << counter;
+			path_dst << ".png";
+
+			if (!opt_quiet) {
+				cout << printable(path_dst.str()) << endl;
+			}
+
+			f_out = fzopen(path_dst.str().c_str(), "wb");
+			if (!f_out) {
+				throw error() << "Failed open for writing " << path_dst.str();
+			}
+
+			++counter;
+
+			try {
+				if (!opt_noalpha) {
+					// convert to 4 byte RGBA format.
+					// mencoder 0.90 has problems with 3 byte RGB format.
+					png_convert_4(pix_width, pix_height, pix_pixel, pix_ptr, pix_scanline, pal_ptr, pal_size, &dst_ptr_ext, &dst_pixel, &dst_scanline);
+
+					data_ptr dst_ptr(dst_ptr_ext);
+
+					png_write(f_out, pix_width, pix_height, dst_pixel, dst_ptr, dst_scanline, 0, 0, 0, 0, opt_level);
+				} else {
+					png_write(f_out, pix_width, pix_height, pix_pixel, pix_ptr, pix_scanline, pal_ptr, pal_size, 0, 0, opt_level);
+				}
+			} catch (...) {
+				fzclose(f_out);
+				throw;
+			}
+
+			if (fzclose(f_out) != 0) {
+				throw error() << "Failed write of " << path_dst.str();
+			}
 		}
-		if (r > 0)
-			break;
 
-		data_ptr dat_ptr(dat_ptr_ext);
-		data_ptr pal_ptr(pal_ptr_ext);
+		cout << adv_mng_frequency_get(mng) / (double)first_tick << endl;
 
-		if (counter == 0) {
-			first_tick = tick;
-			if (!first_tick)
-				first_tick = 1;
+		if (opt_verbose) {
+			cout << endl;
+			cout << "Example mencoder call:" << endl;
+			cout << "mencoder " << printable(base) << "-\\*.png -mf on:w=" << adv_mng_width_get(mng) << ":h=" << adv_mng_height_get(mng) << ":fps=" << adv_mng_frequency_get(mng) / first_tick << ":type=png -ovc lavc -lavcopts vcodec=mpeg4:vbitrate=1000:vhq -o " << printable(base) << ".avi" << endl;
 		}
-
-		ostringstream path_dst;
-		path_dst << base << "-";
-
-		// not optimal code for g++ 2.95.3
-		path_dst.setf(ios::right, ios::adjustfield);
-
-		path_dst << setw(8) << setfill('0') << counter;
-		path_dst << ".png";
-
-		if (!opt_quiet) {
-			cout << printable(path_dst.str()) << endl;
-		}
-
-		f_out = fzopen(path_dst.str().c_str(), "wb");
-		if (!f_out) {
-			fzclose(f_in);
-			throw error() << "Failed open for writing " << path_dst.str();
-		}
-
-		++counter;
-
-		if (!opt_noalpha) {
-			// convert to 4 byte RGBA format.
-			// mencoder 0.90 has problems with 3 byte RGB format.
-			png_convert_4(pix_width, pix_height, pix_pixel, pix_ptr, pix_scanline, pal_ptr, pal_size, &dst_ptr, &dst_pixel, &dst_scanline);
-
-			png_write(f_out, pix_width, pix_height, dst_pixel, dst_ptr, dst_scanline, 0, 0, 0, 0, opt_level);
-
-			free(dst_ptr);
-		} else {
-			png_write(f_out, pix_width, pix_height, pix_pixel, pix_ptr, pix_scanline, pal_ptr, pal_size, 0, 0, opt_level);
-		}
-
-		if (fzclose(f_out) != 0) {
-			fzclose(f_in);
-			throw error() << "Failed write of " << path_dst.str();
-		}
-	}
-
-	cout << adv_mng_frequency_get(mng) / (double)first_tick << endl;
-
-	if (opt_verbose) {
-		cout << endl;
-		cout << "Example mencoder call:" << endl;
-		cout << "mencoder " << printable(base) << "-\\*.png -mf on:w=" << adv_mng_width_get(mng) << ":h=" << adv_mng_height_get(mng) << ":fps=" << adv_mng_frequency_get(mng) / first_tick << ":type=png -ovc lavc -lavcopts vcodec=mpeg4:vbitrate=1000:vhq -o " << printable(base) << ".avi" << endl;
+	} catch (...) {
+		adv_mng_done(mng);
+		fzclose(f_in);
+		throw;
 	}
 
 	adv_mng_done(mng);
@@ -795,7 +823,7 @@ void add_all(int argc, char* argv[], unsigned frequency)
 	unsigned filec;
 	adv_fz* f_out;
 	string path_dst;
-	adv_scroll_info* info;
+	scroll_info_ptr info;
 	adv_mng_write* mng_write;
 	bool reduce;
 	bool expand;
@@ -812,11 +840,8 @@ void add_all(int argc, char* argv[], unsigned frequency)
 		throw error() << "The --scroll and --lc options are incompatible";
 	}
 
-	if (opt_scroll) {
+	if (opt_scroll)
 		info = analyze_png(argc - 1, argv + 1);
-	} else {
-		info = 0;
-	}
 
 	if (opt_reduce) {
 		reduce = is_reducible_png(argc - 1, argv + 1);
@@ -838,6 +863,8 @@ void add_all(int argc, char* argv[], unsigned frequency)
 
 	mng_write = mng_write_init(opt_type, opt_level, reduce, expand);
 	if (!mng_write) {
+		fzclose(f_out);
+		remove(path_dst.c_str());
 		throw error() << "Error in the mng stream";
 	}
 
@@ -909,23 +936,19 @@ void add_all(int argc, char* argv[], unsigned frequency)
 				throw;
 			}
 		}
+
+		mng_write_footer(mng_write, f_out, &filec);
 	} catch (...) {
 		if (opt_verbose) {
 			cout << endl;
 		}
+		mng_write_done(mng_write);
 		fzclose(f_out);
 		remove(path_dst.c_str());
-		if (info)
-			scroll_info_done(info);
 		throw;
 	}
 
-	mng_write_footer(mng_write, f_out, &filec);
-
 	mng_write_done(mng_write);
-
-	if (info)
-		scroll_info_done(info);
 
 	if (fzclose(f_out) != 0) {
 		remove(path_dst.c_str());
