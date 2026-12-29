@@ -440,12 +440,13 @@ void convert_gz(adv_fz* f_in, adv_fz* f_out)
 		throw error_unsupported() << "Unsupported flag";
 	}
 
+	/*
+	 * The extra field may describe the compressed data, like the index of
+	 * the dictzip and bgzip files, and it won't be valid anymore after
+	 * the recompression.
+	 */
 	if (header[3] & (1 << 2) /* FLG.FEXTRA */) {
-		unsigned char extra_len[2];
-
-		copy_data(f_in, f_out, extra_len, 2);
-
-		copy_data(f_in, f_out, le_uint16_read(extra_len));
+		throw error_unsupported() << "Unsupported extra field";
 	}
 
 	if (header[3] & (1 << 3) /* FLG.FNAME */) {

@@ -45,6 +45,9 @@ AdvanceCOMP Version 3.0 2027/01
 	) Fixed advdef to never drop data from .gz files with more than one
 		member. They are not supported, and now they are always left
 		unchanged.
+	) Fixed advdef to never recompress .gz files with an extra field, like
+		the dictzip ones, because it may contain an index of the compressed
+		data. They are now left unchanged.
 	) Fixed all the tools to never replace the original file with a truncated
 		one if the disk is full, and to report the error.
 	) Keep the permissions, and if possible the owner, of the recompressed
