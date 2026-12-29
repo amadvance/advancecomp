@@ -772,10 +772,7 @@ void extract(const string& path_src)
 				cout << printable(path_dst.str()) << endl;
 			}
 
-			f_out = fzopen(path_dst.str().c_str(), "wb");
-			if (!f_out) {
-				throw error() << "Failed open for writing " << path_dst.str();
-			}
+			f_out = png_create(path_dst.str());
 
 			++counter;
 

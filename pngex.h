@@ -37,6 +37,7 @@ inline void throw_png_error()
 		throw error() << error_get();
 }
 
+adv_fz* png_create(const std::string& path);
 adv_fz* png_temp(const std::string& path, std::string& path_temp);
 
 unsigned png_image_size(unsigned long long width, unsigned long long height, unsigned pixel, unsigned extra, unsigned& scanline);

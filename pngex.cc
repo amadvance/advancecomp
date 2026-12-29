@@ -31,6 +31,24 @@
 using namespace std;
 
 /**
+ * Create and open for writing an extracted file, like file_create().
+ */
+adv_fz* png_create(const string& path)
+{
+	FILE* file = file_create(path);
+	if (!file)
+		throw error() << "Failed open for writing " << path;
+
+	adv_fz* f = fzopenfile(file);
+	if (!f) {
+		fclose(file);
+		throw error() << "Low memory";
+	}
+
+	return f;
+}
+
+/**
  * Create and open for writing a new temporary file, like file_temp().
  */
 adv_fz* png_temp(const string& path, string& path_temp)

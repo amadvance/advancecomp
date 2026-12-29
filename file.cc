@@ -464,6 +464,33 @@ string file_follow(const string& path)
 }
 
 /**
+ * Create and open for writing an extracted file.
+ * An existing file is overwritten, but a symbolic link is never followed, because
+ * it may point to any other file.
+ * \return The opened file, or 0 on error.
+ */
+FILE* file_create(const string& path)
+{
+	int flags = O_WRONLY | O_CREAT | O_TRUNC;
+#ifdef O_BINARY
+	flags |= O_BINARY;
+#endif
+#ifdef O_NOFOLLOW
+	flags |= O_NOFOLLOW;
+#endif
+
+	int fd = open(path.c_str(), flags, 0666);
+	if (fd < 0)
+		return 0;
+
+	FILE* f = fdopen(fd, "wb");
+	if (!f)
+		close(fd);
+
+	return f;
+}
+
+/**
  * Create and open for writing a new temporary file in the same directory of the specified path.
  * An existing file is never opened, and a symbolic link is never followed, because
  * other users may be able to write in the same directory, and the name is predictable.

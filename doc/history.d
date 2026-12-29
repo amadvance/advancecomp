@@ -51,6 +51,8 @@ AdvanceCOMP Version 3.0 2027/01
 		one if the disk is full, and to report the error.
 	) Fixed all the tools to recompress the file pointed to by a symbolic
 		link, instead of replacing the link with a new file.
+	) Fixed advmng -x and advzip -x to never write through an existing
+		symbolic link with the name of an extracted file. Now they fail.
 	) Keep the permissions, and if possible the owner, of the recompressed
 		files. In Windows keep the access control list.
 	) Fixed the handling of files bigger than 4GB, of ZIP archives with more

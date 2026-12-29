@@ -360,7 +360,7 @@ void extract_all(int argc, char* argv[], bool quiet)
 
 				file_mktree(file);
 
-				FILE* f = fopen(file.c_str(), "wb");
+				FILE* f = file_create(file);
 				if (!f)
 					throw error() << "Failed open for writing file " << file;
 
