@@ -544,7 +544,7 @@ void convert_f_mng(adv_fz* f_in, adv_fz* f_out, unsigned* filec, unsigned* frame
 			}
 		}
 
-		mng_write_footer(mng_write, f_out, filec);
+		mng_write_footer(f_out, filec);
 	} catch (...) {
 		adv_mng_done(mng);
 		mng_write_done(mng_write);
@@ -936,7 +936,7 @@ void add_all(int argc, char* argv[], unsigned frequency)
 			}
 		}
 
-		mng_write_footer(mng_write, f_out, &filec);
+		mng_write_footer(f_out, &filec);
 	} catch (...) {
 		if (opt_verbose) {
 			cout << endl;
@@ -1175,7 +1175,7 @@ void process(int argc, char* argv[])
 				throw error() << "Too many commands";
 			cmd = cmd_add;
 			n = sscanf(optarg, "%d%n", &add_frequency, &s);
-			if (n < 1 || strlen(optarg) != s)
+			if (n < 1 || optarg[s] != 0)
 				throw error() << "Invalid option -a";
 			if (add_frequency < 1 || add_frequency > 250)
 				throw error() << "Invalid frequency";
@@ -1204,7 +1204,7 @@ void process(int argc, char* argv[])
 			opt_dx = 0;
 			opt_dy = 0;
 			n = sscanf(optarg, "%dx%d%n", &opt_dx, &opt_dy, &s);
-			if (n < 2 || strlen(optarg) != s)
+			if (n < 2 || optarg[s] != 0)
 				throw error() << "Invalid option -s";
 			if (opt_dx < 0 || opt_dy < 0
 				|| (opt_dx == 0 && opt_dy == 0)
@@ -1217,7 +1217,7 @@ void process(int argc, char* argv[])
 			int n, s;
 			opt_limit = 0;
 			n = sscanf(optarg, "%d%n", &opt_limit, &s);
-			if (n < 1 || strlen(optarg) != s)
+			if (n < 1 || optarg[s] != 0)
 				throw error() << "Invalid option -S";
 			if (opt_limit < 1 || opt_limit > 128)
 				throw error() << "Invalid argument for option -S";
@@ -1295,7 +1295,7 @@ int main(int argc, char* argv[])
 	} catch (error& e) {
 		cerr << e << endl;
 		exit(EXIT_FAILURE);
-	} catch (std::bad_alloc) {
+	} catch (std::bad_alloc&) {
 		cerr << "Low memory" << endl;
 		exit(EXIT_FAILURE);
 	} catch (...) {

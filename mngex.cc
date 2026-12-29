@@ -367,7 +367,7 @@ static void mng_write_first(adv_mng_write* mng, adv_fz* f, unsigned* fc)
 	}
 }
 
-static void mng_write_move(adv_mng_write* mng, adv_fz* f, unsigned* fc, int shift_x, int shift_y)
+static void mng_write_move(adv_fz* f, unsigned* fc, int shift_x, int shift_y)
 {
 	unsigned char move[13];
 
@@ -683,7 +683,7 @@ static void mng_write_base_image(adv_mng_write* mng, adv_fz* f, unsigned* fc, un
 	mng_write_store(mng, img_ptr, img_scanline, pal_ptr, pal_size);
 }
 
-static void mng_write_image_setup(adv_mng_write* mng, adv_fz* f, unsigned width, unsigned height, unsigned pixel)
+static void mng_write_image_setup(adv_mng_write* mng, unsigned width, unsigned height, unsigned pixel)
 {
 	if (!mng->header_written) {
 		throw error() << "You must write an header before the first image";
@@ -729,7 +729,7 @@ static void mng_write_image_setup(adv_mng_write* mng, adv_fz* f, unsigned width,
 	}
 }
 
-static void mng_write_image_raw(adv_mng_write* mng, adv_fz* f, unsigned* fc, unsigned width, unsigned height, unsigned pixel, unsigned char* img_ptr, unsigned img_scanline, unsigned char* pal_ptr, unsigned pal_size, int shift_x, int shift_y)
+static void mng_write_image_raw(adv_mng_write* mng, adv_fz* f, unsigned* fc, unsigned pixel, unsigned char* img_ptr, unsigned img_scanline, unsigned char* pal_ptr, unsigned pal_size, int shift_x, int shift_y)
 {
 	if (pixel != mng->pixel) {
 		throw error() << "Invalid bit depth change";
@@ -752,7 +752,7 @@ static void mng_write_image_raw(adv_mng_write* mng, adv_fz* f, unsigned* fc, uns
 		mng->current_y += shift_y;
 
 		if (mng->type == mng_std) {
-			mng_write_move(mng, f, fc, shift_x, shift_y);
+			mng_write_move(f, fc, shift_x, shift_y);
 			mng_write_delta_image(mng, f, fc, img_ptr, img_scanline, pal_ptr, pal_size);
 		} else {
 			mng_write_base_image(mng, f, fc, img_ptr, img_scanline, pal_ptr, pal_size);
@@ -762,7 +762,7 @@ static void mng_write_image_raw(adv_mng_write* mng, adv_fz* f, unsigned* fc, uns
 
 void mng_write_image(adv_mng_write* mng, adv_fz* f, unsigned* fc, unsigned width, unsigned height, unsigned pixel, unsigned char* img_ptr, unsigned img_scanline, unsigned char* pal_ptr, unsigned pal_size, int shift_x, int shift_y)
 {
-	mng_write_image_setup(mng, f, width, height, pixel);
+	mng_write_image_setup(mng, width, height, pixel);
 
 	if (pixel == 1) {
 		data_ptr new_ptr;
@@ -774,14 +774,14 @@ void mng_write_image(adv_mng_write* mng, adv_fz* f, unsigned* fc, unsigned width
 		}
 
 		if (!mng->expand) {
-			mng_write_image_raw(mng, f, fc, width, height, pixel, img_ptr, img_scanline, pal_ptr, pal_size, shift_x, shift_y);
+			mng_write_image_raw(mng, f, fc, pixel, img_ptr, img_scanline, pal_ptr, pal_size, shift_x, shift_y);
 		} else {
 			mng_write_expand(mng, new_ptr, new_scanline, img_ptr, img_scanline, pal_ptr, pal_size);
-			mng_write_image_raw(mng, f, fc, width, height, 3, new_ptr, new_scanline, 0, 0, shift_x, shift_y);
+			mng_write_image_raw(mng, f, fc, 3, new_ptr, new_scanline, 0, 0, shift_x, shift_y);
 		}
 	} else if (pixel == 3) {
 		if (!mng->reduce) {
-			mng_write_image_raw(mng, f, fc, width, height, pixel, img_ptr, img_scanline, 0, 0, shift_x, shift_y);
+			mng_write_image_raw(mng, f, fc, pixel, img_ptr, img_scanline, 0, 0, shift_x, shift_y);
 		} else {
 			unsigned char ovr_ptr[256 * 3];
 			data_ptr new_ptr;
@@ -790,7 +790,7 @@ void mng_write_image(adv_mng_write* mng, adv_fz* f, unsigned* fc, unsigned width
 			if (!mng_write_reduce(mng, new_ptr, new_scanline, ovr_ptr, img_ptr, img_scanline)) {
 				throw error_unsupported() << "Color reduction failed";
 			} else {
-				mng_write_image_raw(mng, f, fc, width, height, 1, new_ptr, new_scanline, ovr_ptr, 256 * 3, shift_x, shift_y);
+				mng_write_image_raw(mng, f, fc, 1, new_ptr, new_scanline, ovr_ptr, 256 * 3, shift_x, shift_y);
 
 				// update the last palette used
 				memcpy(mng->pal_ptr, ovr_ptr, sizeof(mng->pal_ptr));
@@ -802,7 +802,7 @@ void mng_write_image(adv_mng_write* mng, adv_fz* f, unsigned* fc, unsigned width
 			throw error() << "You enable transparency for alpha images";
 		}
 
-		mng_write_image_raw(mng, f, fc, width, height, pixel, img_ptr, img_scanline, 0, 0, shift_x, shift_y);
+		mng_write_image_raw(mng, f, fc, pixel, img_ptr, img_scanline, 0, 0, shift_x, shift_y);
 	} else {
 		throw error_unsupported() << "Unsupported bit depth";
 	}
@@ -834,7 +834,7 @@ void mng_write_frame(adv_mng_write* mng, adv_fz* f, unsigned* fc, unsigned tick)
 	}
 }
 
-void mng_write_footer(adv_mng_write* mng, adv_fz* f, unsigned* fc)
+void mng_write_footer(adv_fz* f, unsigned* fc)
 {
 	if (adv_png_write_chunk(f, ADV_MNG_CN_MEND, 0, 0, fc) != 0) {
 		throw_png_error();

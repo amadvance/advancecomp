@@ -67,7 +67,7 @@ adv_bool mng_write_has_header(adv_mng_write* mng);
 void mng_write_header(adv_mng_write* mng, adv_fz* f, unsigned* fc, unsigned width, unsigned height, unsigned frequency, int scroll_x, int scroll_y, unsigned scroll_width, unsigned scroll_height, adv_bool alpha);
 void mng_write_image(adv_mng_write* mng, adv_fz* f, unsigned* fc, unsigned width, unsigned height, unsigned pixel, unsigned char* img_ptr, unsigned img_scanline, unsigned char* pal_ptr, unsigned pal_size, int shift_x, int shift_y);
 void mng_write_frame(adv_mng_write* mng, adv_fz* f, unsigned* fc, unsigned tick);
-void mng_write_footer(adv_mng_write* mng, adv_fz* f, unsigned* fc);
+void mng_write_footer(adv_fz* f, unsigned* fc);
 adv_mng_write* mng_write_init(adv_mng_type type, shrink_t level, adv_bool reduce, adv_bool expand);
 void mng_write_done(adv_mng_write* mng);
 

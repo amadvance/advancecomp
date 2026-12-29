@@ -357,7 +357,7 @@ static adv_error mng_read_ihdr(adv_mng* mng, adv_fz* f, const unsigned char* ihd
 	if (adv_png_read_chunk_r(f, &data, &size, &type, error) != 0)
 		goto err;
 
-	if (adv_png_read_iend_r(f, data, size, type, error) != 0)
+	if (adv_png_read_iend_r(f, type, error) != 0)
 		goto err_data;
 
 	free(data);
@@ -677,7 +677,7 @@ static adv_error mng_read_delta(adv_mng* mng, adv_fz* f, unsigned char* dhdr, un
 		}
 	}
 
-	if (adv_png_read_iend_r(f, data, size, type, error) != 0)
+	if (adv_png_read_iend_r(f, type, error) != 0)
 		goto err_data;
 
 	free(data);

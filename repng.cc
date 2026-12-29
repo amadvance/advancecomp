@@ -488,7 +488,7 @@ int main(int argc, char* argv[])
 	} catch (error& e) {
 		cerr << e << endl;
 		exit(EXIT_FAILURE);
-	} catch (std::bad_alloc) {
+	} catch (std::bad_alloc&) {
 		cerr << "Low memory" << endl;
 		exit(EXIT_FAILURE);
 	} catch (...) {

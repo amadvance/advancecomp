@@ -566,12 +566,10 @@ adv_error adv_png_unfilter_32(unsigned width, unsigned height, unsigned char* p,
 /**
  * Read until the PNG_CN_IEND is found.
  * \param f File to read.
- * \param data Pointer at the first chunk to analyze. This chunk is not deallocated.
- * \param data_size Size of the data chunk.
- * \param type Type of the data chunk.
+ * \param type Type of the first chunk to analyze, already read.
  * \param error Where to put the error description. If 0 the error is reported with error_set().
  */
-adv_error adv_png_read_iend_r(adv_fz* f, const unsigned char* data, unsigned data_size, unsigned type, const char** error)
+adv_error adv_png_read_iend_r(adv_fz* f, unsigned type, const char** error)
 {
 	if (type == ADV_PNG_CN_IEND)
 		return 0;
@@ -619,9 +617,9 @@ adv_error adv_png_read_iend_r(adv_fz* f, const unsigned char* data, unsigned dat
 /**
  * Like adv_png_read_iend_r(), reporting the errors with error_set().
  */
-adv_error adv_png_read_iend(adv_fz* f, const unsigned char* data, unsigned data_size, unsigned type)
+adv_error adv_png_read_iend(adv_fz* f, unsigned type)
 {
-	return adv_png_read_iend_r(f, data, data_size, type, 0);
+	return adv_png_read_iend_r(f, type, 0);
 }
 
 /**
@@ -907,7 +905,7 @@ adv_error adv_png_read_ihdr(
 		adv_png_expand_1(width_align, height, *dat_ptr);
 	}
 
-	if (adv_png_read_iend(f, ptr, ptr_size, type) != 0) {
+	if (adv_png_read_iend(f, type) != 0) {
 		goto err_ptr;
 	}
 
@@ -1056,7 +1054,7 @@ adv_error adv_png_write_iend(adv_fz* f, unsigned* count)
  * \param count Pointer at the incremental counter of bytes written. Use 0 for disabling it.
  */
 adv_error adv_png_write_idat(
-	unsigned pix_width, unsigned pix_height, unsigned pix_pixel,
+	unsigned pix_width, unsigned pix_height, int pix_pixel,
 	const uint8* pix_ptr, int pix_pixel_pitch, int pix_scanline_pitch,
 	adv_bool fast,
 	adv_fz* f, unsigned* count)
@@ -1115,22 +1113,24 @@ adv_error adv_png_write_idat(
 
 		if (r_ptr) {
 			unsigned char* r = r_ptr;
+			const uint8* q = p;
 			unsigned j;
 			for (j = 0; j < pix_width; ++j) {
-				unsigned k;
+				int k;
 				for (k = 0; k < pix_pixel; ++k) {
-					*r++ = *p++;
+					*r++ = q[k];
 				}
-				p += pix_pixel_pitch - pix_pixel;
+				q += pix_pixel_pitch;
 			}
 			z.next_in = r_ptr; /* pixel data */
 			z.avail_in = pix_width * pix_pixel;
-			p += pix_scanline_pitch - pix_width * pix_pixel_pitch;
 		} else {
 			z.next_in = (uint8*)p; /* pixel data */
 			z.avail_in = pix_width * pix_pixel;
-			p += pix_scanline_pitch;
 		}
+
+		/* the pitch may be negative */
+		p += pix_scanline_pitch;
 
 		r = deflate(&z, Z_NO_FLUSH);
 		if (r != Z_OK) {
@@ -1230,7 +1230,7 @@ adv_error adv_png_write_raw(
 		}
 	}
 
-	if (adv_png_write_idat(pix_width, pix_height, pix_pixel, pix_ptr, pix_pixel_pitch, pix_scanline_pitch, 0, f, count) != 0) {
+	if (adv_png_write_idat(pix_width, pix_height, pix_pixel, pix_ptr, pix_pixel_pitch, pix_scanline_pitch, fast, f, count) != 0) {
 		goto err;
 	}
 

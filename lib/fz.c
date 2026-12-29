@@ -105,7 +105,7 @@ static int fgetc_lock(FILE* f)
 
 #define INFLATE_INPUT_BUFFER_MAX 4096
 
-adv_error fzgrow(adv_fz* f, size_t size)
+adv_error fzgrow(adv_fz* f, off_t size)
 {
 	if (f->type == fz_memory_write) {
 		if (f->virtual_size < size) {
@@ -130,7 +130,7 @@ size_t fzread(void* buffer, size_t size, size_t number, adv_fz* f)
 	if (f->type == fz_file) {
 		return fread_lock(buffer, size, number, f->f);
 	} else {
-		size_t total_size;
+		off_t total_size;
 
 		/* adjust the number of record to read */
 		total_size = size * number;
@@ -156,7 +156,7 @@ size_t fzread(void* buffer, size_t size, size_t number, adv_fz* f)
 
 			while (f->z.avail_out) {
 				if (!f->z.avail_in) {
-					size_t run = INFLATE_INPUT_BUFFER_MAX;
+					off_t run = INFLATE_INPUT_BUFFER_MAX;
 					if (run > f->remaining)
 						run = f->remaining;
 					f->z.next_in = f->zbuffer;
@@ -530,6 +530,8 @@ void fzlock(adv_fz* f)
 #if HAVE_FLOCKFILE
 	if (f->f)
 		flockfile(f->f);
+#else
+	(void)f;
 #endif
 }
 
@@ -544,6 +546,8 @@ void fzunlock(adv_fz* f)
 #if HAVE_FUNLOCKFILE
 	if (f->f)
 		funlockfile(f->f);
+#else
+	(void)f;
 #endif
 }
 
