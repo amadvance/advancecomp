@@ -43,8 +43,7 @@ AdvanceCOMP Version 3.0 2027/01
 	) Fixed out of bounds memory reads in the advmng scroll detection with
 		images smaller than the scroll range, or of different sizes.
 	) Fixed advdef to never drop data from .gz files with more than one
-		member. They are not supported, and now they are always left
-		unchanged.
+		member. They are now joined in a single member.
 	) Fixed advdef to never recompress .gz files with an extra field, like
 		the dictzip ones, because it may contain an index of the compressed
 		data. They are now left unchanged.

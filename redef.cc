@@ -146,138 +146,28 @@ public:
 	}
 };
 
+/**
+ * Read some data, and copy it in the output file.
+ * If the output file is 0, the data is only read.
+ */
 void copy_data(adv_fz* f_in, adv_fz* f_out, unsigned char* data, unsigned size)
 {
 	if (fzread(data, size, 1, f_in) != 1) {
 		throw error() << "Error reading";
 	}
 
-	if (fzwrite(data, size, 1, f_out) != 1) {
+	if (f_out && fzwrite(data, size, 1, f_out) != 1) {
 		throw error() << "Error writing";
-	}
-}
-
-void copy_data(adv_fz* f_in, adv_fz* f_out, unsigned size)
-{
-	while (size > 0) {
-		unsigned char c;
-
-		if (fzread(&c, 1, 1, f_in) != 1) {
-			throw error() << "Error reading";
-		}
-
-		if (fzwrite(&c, 1, 1, f_out) != 1) {
-			throw error() << "Error writing";
-		}
-
-		--size;
 	}
 }
 
 void copy_zero(adv_fz* f_in, adv_fz* f_out)
 {
-	while (1) {
-		unsigned char c;
+	unsigned char c;
 
-		if (fzread(&c, 1, 1, f_in) != 1) {
-			throw error() << "Error reading";
-		}
-
-		if (fzwrite(&c, 1, 1, f_out) != 1) {
-			throw error() << "Error writing";
-		}
-
-		if (!c)
-			break;
-	}
-}
-
-void read_deflate(adv_fz* f_in, unsigned size, unsigned char*& res_data, unsigned& res_size)
-{
-	z_stream z;
-	block_list list;
-	int r;
-
-	memset(&z, 0, sizeof(z));
-	z.zalloc = 0;
-	z.zfree = 0;
-	list.output(z);
-	z.next_in = 0;
-	z.avail_in = 0;
-
-	/* !! ZLIB UNDOCUMENTED FEATURE !! (used in gzio.c module )
-	 * windowBits is passed < 0 to tell that there is no zlib header.
-	 * Note that in this case inflate *requires* an extra "dummy" byte
-	 * after the compressed stream in order to complete decompression and
-	 * return Z_STREAM_END.
-	 */
-
-	r = inflateInit2(&z, -15);
-
-	unsigned char block[BLOCK_SIZE];
-	unsigned char dummy;
-	int dummy_used = 0;
-	while (r == Z_OK && (size > 0 || z.avail_in != 0 || !dummy_used || z.avail_out == 0)) {
-		if (z.avail_in == 0 && size > 0) {
-			unsigned run = size;
-			if (run > BLOCK_SIZE)
-				run = BLOCK_SIZE;
-			size -= run;
-			if (fzread(block, run, 1, f_in) != 1) {
-				inflateEnd(&z);
-				throw error() << "Error reading";
-			}
-			z.next_in = block;
-			z.avail_in = run;
-		}
-
-		/* The zlib code effectively READ the dummy byte,
-		 * this imply that the pointer MUST point to a valid data region.
-		 * The dummy byte is not always needed, only if inflate return Z_OK
-		 * instead of Z_STREAM_END.
-		 */
-		if (z.avail_in == 0 && size == 0 && !dummy_used) {
-			dummy = 0;
-			z.next_in = &dummy;
-			z.avail_in = 1;
-			dummy_used = 1;
-		}
-
-		if (z.avail_out == 0) {
-			try {
-				list.grow(z);
-			} catch (...) {
-				inflateEnd(&z);
-				throw;
-			}
-		}
-
-		r = inflate(&z, Z_NO_FLUSH);
-	}
-
-	if (size != 0) {
-		inflateEnd(&z);
-		throw error_unsupported() << "Extra " << size << " data at the end";
-	}
-
-	if (r != Z_STREAM_END) {
-		inflateEnd(&z);
-		throw error() << "Unexpected end of data";
-	}
-
-	/* data already read, but not part of the stream, like other gzip members */
-	if (z.avail_in != 0 && !dummy_used) {
-		unsigned extra = z.avail_in;
-		inflateEnd(&z);
-		throw error_unsupported() << "Extra " << extra << " data at the end";
-	}
-
-	r = inflateEnd(&z);
-	if (r != Z_OK) {
-		throw error() << "Invalid compressed data";
-	}
-
-	list.join(z, res_data, res_size);
+	do {
+		copy_data(f_in, f_out, &c, 1);
+	} while (c);
 }
 
 void read_idat(adv_fz* f, data_ptr& data, unsigned& size, unsigned& type, unsigned char*& res_data, unsigned& res_size)
@@ -422,7 +312,11 @@ void convert_mng(adv_fz* f_in, adv_fz* f_out)
 	convert_dat(f_in, f_out, ADV_MNG_CN_MEND);
 }
 
-void convert_gz(adv_fz* f_in, adv_fz* f_out)
+/**
+ * Read the header of a .gz member.
+ * If the output file is 0, the header is only read.
+ */
+void read_gz_header(adv_fz* f_in, adv_fz* f_out)
 {
 	unsigned char header[10];
 
@@ -458,29 +352,154 @@ void convert_gz(adv_fz* f_in, adv_fz* f_out)
 	}
 
 	if (header[3] & (1 << 1) /* FLG.FHCRC */) {
-		copy_data(f_in, f_out, 2);
-	}
+		unsigned char header_crc[2];
 
-	off_t size = fzsize(f_in);
-	if (size < 0) {
-		throw error() << "Error reading";
+		copy_data(f_in, f_out, header_crc, 2);
 	}
+}
+
+/**
+ * Read the compressed data and the footer of a .gz member.
+ * The decompressed data is added at the list.
+ * At the end the file is positioned just after the member.
+ */
+void read_gz_data(adv_fz* f_in, off_t file_end, z_stream& z, block_list& list)
+{
+	unsigned char block[BLOCK_SIZE];
+	unsigned char footer[8];
+	unsigned crc = crc32(0, 0, 0);
+	unsigned size = 0;
+
 	off_t pos = fztell(f_in);
 	if (pos < 0) {
 		throw error() << "Error reading";
 	}
-	size -= pos;
-	if (size < 8) {
-		throw error() << "Invalid file format";
+
+	z.avail_in = 0;
+
+	int r = Z_OK;
+	while (r != Z_STREAM_END) {
+		if (z.avail_in == 0) {
+			unsigned run = BLOCK_SIZE;
+			if (pos >= file_end)
+				throw error() << "Unexpected end of data";
+			if (file_end - pos < (off_t)run)
+				run = file_end - pos;
+			if (fzread(block, run, 1, f_in) != 1)
+				throw error() << "Error reading";
+			pos += run;
+			z.next_in = block;
+			z.avail_in = run;
+		}
+
+		if (z.avail_out == 0)
+			list.grow(z);
+
+		const unsigned char* out = z.next_out;
+
+		r = inflate(&z, Z_NO_FLUSH);
+		if (r != Z_OK && r != Z_STREAM_END)
+			throw error() << "Invalid compressed data";
+
+		crc = crc32(crc, out, z.next_out - out);
+		size += z.next_out - out;
 	}
-	size -= 8;
-	if ((unsigned long long)size > UINT_MAX) {
+
+	// go back at the end of the compressed data
+	if (fzseek(f_in, pos - z.avail_in, SEEK_SET) != 0) {
+		throw error() << "Error seeking";
+	}
+
+	if (fzread(footer, 8, 1, f_in) != 1) {
+		throw error() << "Error reading";
+	}
+
+	if (crc != le_uint32_read(footer))
+		throw error() << "Invalid crc";
+
+	if (size != le_uint32_read(footer + 4))
+		throw error() << "Invalid size";
+}
+
+/**
+ * Check if there is another .gz member.
+ */
+bool next_gz_member(adv_fz* f_in, off_t file_end)
+{
+	unsigned char signature[2];
+
+	off_t pos = fztell(f_in);
+	if (pos < 0) {
+		throw error() << "Error reading";
+	}
+
+	if (pos == file_end)
+		return false;
+
+	if (file_end - pos < 2
+		|| fzread(signature, 2, 1, f_in) != 1
+		|| signature[0] != 0x1f
+		|| signature[1] != 0x8b) {
+		throw error_unsupported() << "Extra " << (unsigned long long)(file_end - pos) << " data at the end";
+	}
+
+	if (fzseek(f_in, pos, SEEK_SET) != 0) {
+		throw error() << "Error seeking";
+	}
+
+	return true;
+}
+
+/**
+ * Recompress a .gz file.
+ * If there are more members, they are joined in a single one, with the header
+ * of the first. The decompressed data doesn't change, and it compresses better.
+ */
+void convert_gz(adv_fz* f_in, adv_fz* f_out)
+{
+	off_t file_end = fzsize(f_in);
+	if (file_end < 0) {
+		throw error() << "Error reading";
+	}
+	if ((unsigned long long)file_end > UINT_MAX) {
 		throw error_unsupported() << "File bigger than 4GB is not supported";
 	}
 
+	read_gz_header(f_in, f_out);
+
+	z_stream z;
+	block_list list;
+
+	memset(&z, 0, sizeof(z));
+	list.output(z);
+
+	// windowBits is negative to tell that there is no zlib header
+	if (inflateInit2(&z, -15) != Z_OK) {
+		throw error() << "Error initializing the decompression";
+	}
+
+	try {
+		read_gz_data(f_in, file_end, z, list);
+
+		while (next_gz_member(f_in, file_end)) {
+			read_gz_header(f_in, 0);
+
+			// it doesn't change the output position
+			if (inflateReset(&z) != Z_OK)
+				throw error() << "Error initializing the decompression";
+
+			read_gz_data(f_in, file_end, z, list);
+		}
+	} catch (...) {
+		inflateEnd(&z);
+		throw;
+	}
+
+	inflateEnd(&z);
+
 	unsigned char* res_data_ext;
 	unsigned res_size;
-	read_deflate(f_in, size, res_data_ext, res_size);
+	list.join(z, res_data_ext, res_size);
 
 	data_ptr res_data(res_data_ext);
 
@@ -504,13 +523,11 @@ void convert_gz(adv_fz* f_in, adv_fz* f_out)
 
 	unsigned char footer[8];
 
-	copy_data(f_in, f_out, footer, 8);
+	le_uint32_write(footer, crc);
+	le_uint32_write(footer + 4, res_size);
 
-	if (crc != le_uint32_read(footer))
-		throw error() << "Invalid crc";
-
-	if ((res_size & 0xFFFFFFFF) != le_uint32_read(footer + 4))
-		throw error() << "Invalid size";
+	if (fzwrite(footer, 8, 1, f_out) != 1)
+		throw error() << "Error writing";
 }
 
 void convert_inplace(const string& path, bool keep_timestamp)

@@ -16,6 +16,11 @@ Description
 	The internal structure of the files isn't changed.
 	Only the compressed data is modified.
 
+	The .gz files with more than one member are converted to a
+	single member, keeping only the name and the time of the first.
+	The .gz files with an extra field are not supported, and they
+	are left unchanged.
+
 Options
 	-z, --recompress FILES...
 		Recompress the specified files. If the -1, -2, -3, -4
