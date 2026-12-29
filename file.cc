@@ -194,6 +194,31 @@ void file_utime(const string& path, time_t tod)
 }
 
 /**
+ * Set the access and modification time of a file, taking them from another one.
+ * The precision is less than a second only if supported by the system.
+ */
+void file_utime(const string& path, const struct stat& st)
+{
+#if HAVE_UTIMENSAT && HAVE_STRUCT_STAT_ST_MTIM
+	struct timespec tv[2];
+
+	tv[0] = st.st_atim;
+	tv[1] = st.st_mtim;
+
+	if (utimensat(AT_FDCWD, path.c_str(), tv, AT_SYMLINK_NOFOLLOW) != 0)
+		throw error() << "Failed utime file " << path;
+#else
+	struct utimbuf u;
+
+	u.actime = st.st_atime;
+	u.modtime = st.st_mtime;
+
+	if (utime(path.c_str(), &u) != 0)
+		throw error() << "Failed utime file " << path;
+#endif
+}
+
+/**
  * Get the size of a file.
  */
 unsigned file_size(const string& path)

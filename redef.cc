@@ -490,9 +490,10 @@ void convert_inplace(const string& path, bool keep_timestamp)
 	}
 
 	if (keep_timestamp) {
-		if (fstat(fzfileno(f_in), &st) != 0)
+		if (fstat(fzfileno(f_in), &st) != 0) {
+			fzclose(f_in);
 			throw error() << "Failed stat for " << path;
-		printf("OK\n");
+		}
 	}
 
 	try {
@@ -543,29 +544,22 @@ void convert_inplace(const string& path, bool keep_timestamp)
 		throw;
 	}
 
-	if (keep_timestamp) {
-		struct timespec tv[2];
-		tv[0] = st.st_atim;
-		tv[1] = st.st_mtim;
-		// ensure that everything is written before setting the time
-		if (fzflush(f_out) != 0) {
-			fzclose(f_in);
-			fzclose(f_out);
-			remove(path_dst.c_str());
-			throw error() << "Failed write of " << path_dst;
-		}
-		if (futimens(fzfileno(f_out), tv) != 0) {
-			throw error() << "Failed futimes for " << path_dst;
-		}
-		printf("SET\n");
-	}
-
 	fzclose(f_in);
 
 	// the last data is written only now, don't replace the original if it fails
 	if (fzclose(f_out) != 0) {
 		remove(path_dst.c_str());
 		throw error() << "Failed write of " << path_dst;
+	}
+
+	// after the close, because any write changes the time
+	if (keep_timestamp) {
+		try {
+			file_utime(path_dst, st);
+		} catch (...) {
+			remove(path_dst.c_str());
+			throw;
+		}
 	}
 
 	unsigned dst_size = file_size(path_dst);

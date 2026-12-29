@@ -5,7 +5,7 @@ Synopsis
 	:advdef [-z, --recompress] [-0, --shrink-store]
 	:	[-1, --shrink-fast] [-2, --shrink-normal] [-3, --shrink-extra]
 	:	[-4, --shrink-insane] [-i, --iter N]
-	:	[-f, --force] [-q, --quiet]
+	:	[-f, --force] [-k, --keep-timestamp] [-q, --quiet]
 	:	[-h, --help] [-V, --version] FILES...
 
 Description
@@ -59,6 +59,9 @@ Options
 
 	-f, --force
 		Force the use of the new file also if it's bigger.
+
+	-k, --keep-timestamp
+		Keep the original timestamp of the recompressed files.
 
 Limitations
 	The advdef program cannot be used to recompress huge files

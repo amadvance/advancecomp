@@ -73,6 +73,7 @@ void file_read(const std::string& path, char* data, unsigned size);
 void file_read(const std::string& path, char* data, unsigned offset, unsigned size);
 time_t file_time(const std::string& path);
 void file_utime(const std::string& path, time_t tod);
+void file_utime(const std::string& path, const struct stat& st);
 unsigned file_size(const std::string& path);
 crc_t file_crc(const std::string& path);
 void file_copy(const std::string& path1, const std::string& path2);
