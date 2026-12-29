@@ -1,4 +1,6 @@
 name: Build
+permissions:
+  contents: read
 
 on:
   push:
@@ -10,8 +12,90 @@ jobs:
   build-linux:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v5
       - run: autoreconf -i
       - run: ./configure
-      - run: make all
-      - run: make distcheck
+      - run: make all -j$(nproc)
+      - run: make distcheck -j$(nproc)
+  build-arm64:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            autoconf \
+            automake \
+            zlib1g-dev
+      - run: autoreconf -i
+      - run: ./configure
+      - run: make all -j$(nproc)
+      - run: make distcheck -j$(nproc)
+  build-musl:
+    runs-on: ubuntu-latest
+    container: alpine:latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          apk add --no-cache \
+            autoconf \
+            automake \
+            build-base \
+            git \
+            tar \
+            zlib-dev
+      - run: autoreconf -i
+      - run: ./configure
+      - run: make all -j$(nproc)
+      - run: make distcheck -j$(nproc)
+  build-macos:
+    # Disabled. Remove this line to enable it again
+    if: false
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: brew install automake
+      - run: autoreconf -i
+      - run: ./configure
+      - run: make all -j$(sysctl -n hw.ncpu)
+      - run: make distcheck -j$(sysctl -n hw.ncpu)
+  build-win:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      # Keep the LF line endings, required by the scripts and by the tests
+      - run: git config --global core.autocrlf false
+        shell: bash
+      - uses: actions/checkout@v5
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            autoconf
+            automake
+            diffutils
+            make
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-zlib
+      - run: autoreconf -i
+      - run: ./configure
+      - run: make all -j$(nproc)
+      - run: make distcheck -j$(nproc)
+  build-freebsd:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: vmactions/freebsd-vm@v1
+        with:
+          usesh: true
+          prepare: |
+            pkg install -y autoconf automake
+          run: |
+            set -e
+            autoreconf -i
+            ./configure
+            make all -j$(sysctl -n hw.ncpu)
+            make distcheck
