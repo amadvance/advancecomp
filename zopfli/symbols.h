@@ -35,7 +35,7 @@ Utilities for using the lz77 symbols of the deflate spec.
 #endif
 
 /* Gets the amount of extra bits for the given dist, cfr. the DEFLATE spec. */
-static int ZopfliGetDistExtraBits(int dist) {
+static inline int ZopfliGetDistExtraBits(int dist) {
 #ifdef ZOPFLI_HAS_BUILTIN_CLZ
   if (dist < 5) return 0;
   return (31 ^ __builtin_clz(dist - 1)) - 1; /* log2(dist - 1) - 1 */
@@ -58,7 +58,7 @@ static int ZopfliGetDistExtraBits(int dist) {
 }
 
 /* Gets value of the extra bits for the given dist, cfr. the DEFLATE spec. */
-static int ZopfliGetDistExtraBitsValue(int dist) {
+static inline int ZopfliGetDistExtraBitsValue(int dist) {
 #ifdef ZOPFLI_HAS_BUILTIN_CLZ
   if (dist < 5) {
     return 0;
@@ -85,7 +85,7 @@ static int ZopfliGetDistExtraBitsValue(int dist) {
 }
 
 /* Gets the symbol for the given dist, cfr. the DEFLATE spec. */
-static int ZopfliGetDistSymbol(int dist) {
+static inline int ZopfliGetDistSymbol(int dist) {
 #ifdef ZOPFLI_HAS_BUILTIN_CLZ
   if (dist < 5) {
     return dist - 1;
@@ -135,7 +135,7 @@ static int ZopfliGetDistSymbol(int dist) {
 }
 
 /* Gets the amount of extra bits for the given length, cfr. the DEFLATE spec. */
-static int ZopfliGetLengthExtraBits(int l) {
+static inline int ZopfliGetLengthExtraBits(int l) {
   static const int table[259] = {
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1,
     2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
@@ -158,7 +158,7 @@ static int ZopfliGetLengthExtraBits(int l) {
 }
 
 /* Gets value of the extra bits for the given length, cfr. the DEFLATE spec. */
-static int ZopfliGetLengthExtraBitsValue(int l) {
+static inline int ZopfliGetLengthExtraBitsValue(int l) {
   static const int table[259] = {
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 2, 3, 0,
     1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3, 4, 5,
@@ -180,7 +180,7 @@ static int ZopfliGetLengthExtraBitsValue(int l) {
 Gets the symbol for the given length, cfr. the DEFLATE spec.
 Returns the symbol in the range [257-285] (inclusive)
 */
-static int ZopfliGetLengthSymbol(int l) {
+static inline int ZopfliGetLengthSymbol(int l) {
   static const int table[259] = {
     0, 0, 0, 257, 258, 259, 260, 261, 262, 263, 264,
     265, 265, 266, 266, 267, 267, 268, 268,
@@ -219,7 +219,7 @@ static int ZopfliGetLengthSymbol(int l) {
 }
 
 /* Gets the amount of extra bits for the given length symbol. */
-static int ZopfliGetLengthSymbolExtraBits(int s) {
+static inline int ZopfliGetLengthSymbolExtraBits(int s) {
   static const int table[29] = {
     0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2,
     3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0
@@ -228,7 +228,7 @@ static int ZopfliGetLengthSymbolExtraBits(int s) {
 }
 
 /* Gets the amount of extra bits for the given distance symbol. */
-static int ZopfliGetDistSymbolExtraBits(int s) {
+static inline int ZopfliGetDistSymbolExtraBits(int s) {
   static const int table[30] = {
     0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8,
     9, 9, 10, 10, 11, 11, 12, 12, 13, 13

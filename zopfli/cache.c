@@ -31,10 +31,8 @@ void ZopfliInitCache(size_t blocksize, ZopfliLongestMatchCache* lmc) {
   lmc->dist = (unsigned short*)malloc(sizeof(unsigned short) * blocksize);
   /* Rather large amount of memory. */
   lmc->sublen = (unsigned char*)malloc(ZOPFLI_CACHE_LENGTH * 3 * blocksize);
-  if(lmc->sublen == NULL) {
-    fprintf(stderr,
-        "Error: Out of memory. Tried allocating %lu bytes of memory.\n",
-        (unsigned long)ZOPFLI_CACHE_LENGTH * 3 * blocksize);
+  if (lmc->length == NULL || lmc->dist == NULL || lmc->sublen == NULL) {
+    fprintf(stderr, "Error: Out of memory.\n");
     exit (EXIT_FAILURE);
   }
 
