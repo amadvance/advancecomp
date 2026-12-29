@@ -207,7 +207,7 @@ void convert_inplace(const string& path)
 		throw error() << "Failed write of " << path_dst;
 	}
 
-	unsigned dst_size = file_size(path_dst);
+	unsigned long long dst_size = file_size(path_dst);
 	if (!opt_force && file_size(path) < dst_size) {
 		// delete the new file
 		remove(path_dst.c_str());
@@ -265,8 +265,8 @@ void png_print(const string& path)
 
 void rezip_single(const string& file, unsigned long long& total_0, unsigned long long& total_1)
 {
-	unsigned size_0;
-	unsigned size_1;
+	unsigned long long size_0;
+	unsigned long long size_1;
 	string desc;
 
 	if (!file_exists(file)) {

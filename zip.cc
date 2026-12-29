@@ -85,7 +85,7 @@ bool cent_read(FILE* f, unsigned length, unsigned char*& data, unsigned& size)
 		if (buf_length > length)
 			buf_length = length;
 
-		if (fseek(f, length - buf_length, SEEK_SET) != 0) {
+		if (fseeko(f, length - buf_length, SEEK_SET) != 0) {
 			return false;
 		}
 
@@ -119,7 +119,7 @@ bool cent_read(FILE* f, unsigned length, unsigned char*& data, unsigned& size)
 			} else {
 				data_free(buf);
 
-				if (fseek(f, start_of_cent_dir, SEEK_SET) != 0) {
+				if (fseeko(f, start_of_cent_dir, SEEK_SET) != 0) {
 					data_free(data);
 					data = 0;
 					return false;
@@ -278,7 +278,7 @@ bool zip_entry::is_text() const
 void zip_entry::compressed_seek(FILE* f) const
 {
 	// seek to local header
-	if (fseek(f, offset_get(), SEEK_SET) != 0) {
+	if (fseeko(f, offset_get(), SEEK_SET) != 0) {
 		throw error_invalid() << "Failed seek " << parentname_get();
 	}
 
@@ -295,7 +295,7 @@ void zip_entry::compressed_seek(FILE* f) const
 	unsigned local_extra_field_length = le_uint16_read(buf + ZIP_LO_extra_field_length);
 
 	// seek to data
-	if (fseek(f, info.filename_length + local_extra_field_length, SEEK_CUR) != 0) {
+	if (fseeko(f, info.filename_length + local_extra_field_length, SEEK_CUR) != 0) {
 		throw error_invalid() << "Failed seek " << parentname_get();
 	}
 }
@@ -573,7 +573,7 @@ void zip_entry::load_local(const unsigned char* buf, FILE* f, unsigned size)
 	size -= info.filename_length + local_extra_field_length;
 
 	// skip filename and extra field
-	if (fseek(f, info.filename_length + local_extra_field_length, SEEK_CUR) != 0) {
+	if (fseeko(f, info.filename_length + local_extra_field_length, SEEK_CUR) != 0) {
 		throw error_invalid() << "Failed seek";
 	}
 
@@ -629,10 +629,12 @@ void zip_entry::load_local(const unsigned char* buf, FILE* f, unsigned size)
  */
 void zip_entry::save_local(FILE* f)
 {
-	long offset = ftell(f);
+	off_t offset = ftello(f);
 
 	if (offset < 0)
 		throw error() << "Failed tell";
+	if ((unsigned long long)offset > ZIP_SIZE_MAX)
+		throw error_unsupported() << "Archive bigger than 4GB is not supported";
 
 	info.relative_offset_of_local_header = offset;
 
@@ -832,6 +834,9 @@ void zip::open()
 		return;
 	}
 
+	if ((unsigned long long)s.st_size > ZIP_SIZE_MAX)
+		throw error_unsupported() << "Archive bigger than 4GB is not supported";
+
 	unsigned length = s.st_size;
 
 	// open file
@@ -969,17 +974,17 @@ void zip::load()
 		throw error() << "Failed open for reading";
 
 	try {
-		long offset = 0;
+		unsigned long long offset = 0;
 		unsigned count = 0;
 
-		while (static_cast<unsigned long>(offset) < info.offset_to_start_of_cent_dir) {
+		while (offset < info.offset_to_start_of_cent_dir) {
 			unsigned char buf[ZIP_LO_FIXED];
 
 			// search the next item, assume entries in random order
 			iterator next;
 			bool next_set = false;
 			for (iterator i = begin(); i != end(); ++i) {
-				if (i->offset_get() >= static_cast<unsigned long>(offset)) {
+				if (i->offset_get() >= offset) {
 					if (!next_set || i->offset_get() < next->offset_get()) {
 						next_set = true;
 						next = i;
@@ -990,7 +995,7 @@ void zip::load()
 			// if not found exit
 			if (!next_set) {
 				if (pedantic)
-					throw error_invalid() << info.offset_to_start_of_cent_dir - static_cast<unsigned long>(offset) << " unused bytes after the last local header at offset " << offset;
+					throw error_invalid() << info.offset_to_start_of_cent_dir - offset << " unused bytes after the last local header at offset " << offset;
 				else
 					break;
 			}
@@ -1001,12 +1006,12 @@ void zip::load()
 			}
 
 			// check for a data hole
-			if (next->offset_get() > static_cast<unsigned long>(offset)) {
+			if (next->offset_get() > offset) {
 				if (pedantic)
-					throw error_invalid() << next->offset_get() - static_cast<unsigned long>(offset) << " unused bytes at offset " << offset;
+					throw error_invalid() << next->offset_get() - offset << " unused bytes at offset " << offset;
 				else {
 					// set the correct position
-					if (fseek(f, next->offset_get(), SEEK_SET) != 0)
+					if (fseeko(f, next->offset_get(), SEEK_SET) != 0)
 						throw error() << "Failed fseek";
 					offset = next->offset_get();
 				}
@@ -1016,7 +1021,7 @@ void zip::load()
 			iterator next_next;
 			bool next_next_set = false;
 			for (iterator i = begin(); i != end(); ++i) {
-				if (i->offset_get() > static_cast<unsigned long>(offset)) {
+				if (i->offset_get() > offset) {
 					if (!next_next_set || i->offset_get() < next_next->offset_get()) {
 						next_next_set = true;
 						next_next = i;
@@ -1024,13 +1029,13 @@ void zip::load()
 				}
 			}
 
-			unsigned long end_offset;
+			unsigned long long end_offset;
 			if (next_next_set)
 				end_offset = next_next->offset_get();
 			else
 				end_offset = info.offset_to_start_of_cent_dir;
 
-			if (end_offset < next->offset_get() + ZIP_LO_FIXED) {
+			if (end_offset < (unsigned long long)next->offset_get() + ZIP_LO_FIXED) {
 				throw error_invalid() << "Invalid local header size at offset " << offset;
 			}
 
@@ -1041,12 +1046,13 @@ void zip::load()
 
 			++count;
 
-			offset = ftell(f);
-			if (offset < 0)
+			off_t pos = ftello(f);
+			if (pos < 0)
 				throw error() << "Failed tell";
+			offset = pos;
 		}
 
-		if (static_cast<unsigned long>(offset) != info.offset_to_start_of_cent_dir) {
+		if (offset != info.offset_to_start_of_cent_dir) {
 			if (pedantic)
 				throw error_invalid() << "Invalid central directory start";
 		}
@@ -1072,6 +1078,9 @@ void zip::save()
 {
 	assert(flag.open && flag.read);
 
+	if (map.size() > ZIP_ENTRY_MAX)
+		throw error_unsupported() << "Archive with more than 65535 files is not supported";
+
 	flag.modify = false;
 
 	// prevent external signal
@@ -1087,9 +1096,11 @@ void zip::save()
 		for (iterator i = begin(); i != end(); ++i)
 			i->save_local(f);
 
-		long cent_offset = ftell(f);
+		off_t cent_offset = ftello(f);
 		if (cent_offset < 0)
 			throw error() << "Failed tell";
+		if ((unsigned long long)cent_offset > ZIP_SIZE_MAX)
+			throw error_unsupported() << "Archive bigger than 4GB is not supported";
 
 		// new cent start
 		info.offset_to_start_of_cent_dir = cent_offset;
@@ -1098,9 +1109,13 @@ void zip::save()
 		for (iterator i = begin(); i != end(); ++i)
 			i->save_cent(f);
 
-		long end_cent_offset = ftell(f);
+		off_t end_cent_offset = ftello(f);
 		if (end_cent_offset < 0)
 			throw error() << "Failed tell";
+
+		// the whole archive must be readable by open()
+		if ((unsigned long long)end_cent_offset + ZIP_EO_FIXED + info.zipfile_comment_length > ZIP_SIZE_MAX)
+			throw error_unsupported() << "Archive bigger than 4GB is not supported";
 
 		// write end of cent dir
 		unsigned char buf[ZIP_EO_FIXED];
@@ -1206,6 +1221,10 @@ zip::iterator zip::insert_uncompressed(const string& Aname, const unsigned char*
 
 	assert(flag.read);
 	assert(crc == crc32(0, (const unsigned char*)data, size));
+
+	// fail now, and not after having compressed all the files
+	if (map.size() >= ZIP_ENTRY_MAX)
+		throw error_unsupported() << "Archive with more than 65535 files is not supported";
 
 	unsigned date = 0;
 	unsigned time = 0;

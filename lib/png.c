@@ -60,6 +60,12 @@ adv_error adv_png_read_chunk_r(adv_fz* f, unsigned char** data, unsigned* size, 
 
 	*size = be_uint32_read(cl);
 
+	/* this also ensures that the computations on the size don't overflow */
+	if (*size > ADV_PNG_CHUNK_SIZE_MAX) {
+		error_set_r(error, "Invalid chunk size");
+		goto err;
+	}
+
 	if (fzread(ct, 4, 1, f) != 1) {
 		error_set_r(error, "Error reading the chunk type");
 		goto err;
@@ -114,6 +120,11 @@ adv_error adv_png_write_chunk(adv_fz* f, unsigned type, const unsigned char* dat
 {
 	unsigned char v[4];
 	unsigned crc;
+
+	if (size > ADV_PNG_CHUNK_SIZE_MAX) {
+		error_unsupported_set("Chunk bigger than 2GB is not supported");
+		return -1;
+	}
 
 	be_uint32_write(v, size);
 	if (fzwrite(v, 4, 1, f) != 1) {

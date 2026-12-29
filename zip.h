@@ -154,6 +154,17 @@ time_t zip2time(unsigned date, unsigned time);
 
 class zip;
 
+/**
+ * Max size and offset supported. Bigger values require the ZIP64 format.
+ * The last 32 bit value is reserved by the format.
+ */
+#define ZIP_SIZE_MAX 0xFFFFFFFEU
+
+/**
+ * Max number of entries supported. Bigger values require the ZIP64 format.
+ */
+#define ZIP_ENTRY_MAX 0xFFFFU
+
 class zip_entry {
 public:
 	enum method_t {

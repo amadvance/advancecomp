@@ -33,8 +33,8 @@ void rezip_single(const string& file, unsigned long long& total_0, unsigned long
 {
 	zip z(file);
 
-	unsigned size_0;
-	unsigned size_1;
+	unsigned long long size_0;
+	unsigned long long size_1;
 	time_t mtime;
 
 	if (!file_exists(file)) {
@@ -416,6 +416,9 @@ void add_single(zip& z, const string& local, const string& common, bool quiet, b
 		}
 		closedir(d);
 	} else {
+		if ((unsigned long long)st.st_size > ZIP_SIZE_MAX)
+			throw error_unsupported() << "File bigger than 4GB is not supported " << file;
+
 		unsigned char* data = (unsigned char*)operator new(st.st_size);
 
 		try {

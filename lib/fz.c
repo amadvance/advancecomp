@@ -670,7 +670,7 @@ off_t fztell(adv_fz* f)
 {
 	if (f->type == fz_file) {
 		/* if inside a zip, the position is relative to the start of the entry */
-		return ftell(f->f) - f->real_offset;
+		return ftello(f->f) - f->real_offset;
 	} else {
 		return f->virtual_pos;
 	}

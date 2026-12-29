@@ -53,6 +53,9 @@ extern "C" {
 #define ADV_PNG_CN_tRNS 0x74524e53
 /*@}*/
 
+/** Max size of a chunk. Defined by the PNG standard. */
+#define ADV_PNG_CHUNK_SIZE_MAX 0x7FFFFFFF
+
 adv_error adv_png_read_chunk(adv_fz* f, unsigned char** data, unsigned* size, unsigned* type);
 adv_error adv_png_read_chunk_r(adv_fz* f, unsigned char** data, unsigned* size, unsigned* type, const char** error);
 adv_error adv_png_write_chunk(adv_fz* f, unsigned type, const unsigned char* data, unsigned size, unsigned* count);

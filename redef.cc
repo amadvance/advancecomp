@@ -51,6 +51,101 @@ struct block_t {
 	block_t* next;
 };
 
+/**
+ * List of blocks where to store decompressed data of unknown size.
+ */
+class block_list {
+	block_t* base;
+	block_t* last;
+	unsigned long long full; ///< Total size of all the blocks before the last one.
+
+	block_list(const block_list&);
+	block_list& operator=(const block_list&);
+
+	block_t* alloc()
+	{
+		block_t* b = new block_t;
+		b->next = 0;
+		try {
+			b->data = data_alloc(BLOCK_SIZE);
+		} catch (...) {
+			delete b;
+			throw;
+		}
+		return b;
+	}
+
+	void pop()
+	{
+		block_t* next = base->next;
+		data_free(base->data);
+		delete base;
+		base = next;
+	}
+
+	void check(unsigned long long size) const
+	{
+		// zlib counts the size with an unsigned long, that may have only 32 bits
+		if (size > UINT_MAX)
+			throw error_unsupported() << "Data size bigger than 4GB is not supported";
+	}
+public:
+	block_list() : full(0)
+	{
+		base = last = alloc();
+	}
+
+	~block_list()
+	{
+		while (base)
+			pop();
+	}
+
+	/**
+	 * Set the last block as output of the stream.
+	 */
+	void output(z_stream& z)
+	{
+		z.next_out = last->data;
+		z.avail_out = BLOCK_SIZE;
+	}
+
+	/**
+	 * Add a new block when the last one is full, and set it as output of the stream.
+	 */
+	void grow(z_stream& z)
+	{
+		check(full + BLOCK_SIZE);
+		last->next = alloc();
+		last = last->next;
+		full += BLOCK_SIZE;
+		output(z);
+	}
+
+	/**
+	 * Move all the data in a single allocation, and free the blocks.
+	 */
+	void join(const z_stream& z, unsigned char*& res_data, unsigned& res_size)
+	{
+		unsigned long long size = full + BLOCK_SIZE - z.avail_out;
+
+		check(size);
+
+		res_size = size;
+		res_data = data_alloc(res_size);
+
+		unsigned pos = 0;
+		while (base) {
+			unsigned run = BLOCK_SIZE;
+			if (run > res_size - pos)
+				run = res_size - pos;
+			memcpy(res_data + pos, base->data, run);
+			pos += run;
+			pop();
+		}
+	}
+};
+
 void copy_data(adv_fz* f_in, adv_fz* f_out, unsigned char* data, unsigned size)
 {
 	if (fzread(data, size, 1, f_in) != 1) {
@@ -100,21 +195,13 @@ void copy_zero(adv_fz* f_in, adv_fz* f_out)
 void read_deflate(adv_fz* f_in, unsigned size, unsigned char*& res_data, unsigned& res_size)
 {
 	z_stream z;
-	block_t* base;
-	block_t* i;
-	unsigned pos;
+	block_list list;
 	int r;
-
-	base = new block_t;
-	base->data = data_alloc(BLOCK_SIZE);
-	base->next = 0;
-	i = base;
 
 	memset(&z, 0, sizeof(z));
 	z.zalloc = 0;
 	z.zfree = 0;
-	z.next_out = i->data;
-	z.avail_out = BLOCK_SIZE;
+	list.output(z);
 	z.next_in = 0;
 	z.avail_in = 0;
 
@@ -155,14 +242,12 @@ void read_deflate(adv_fz* f_in, unsigned size, unsigned char*& res_data, unsigne
 		}
 
 		if (z.avail_out == 0) {
-			block_t* next;
-			next = new block_t;
-			next->data = data_alloc(BLOCK_SIZE);
-			next->next = 0;
-			i->next = next;
-			i = next;
-			z.next_out = i->data;
-			z.avail_out = BLOCK_SIZE;
+			try {
+				list.grow(z);
+			} catch (...) {
+				inflateEnd(&z);
+				throw;
+			}
 		}
 
 		r = inflate(&z, Z_NO_FLUSH);
@@ -190,54 +275,22 @@ void read_deflate(adv_fz* f_in, unsigned size, unsigned char*& res_data, unsigne
 		throw error() << "Invalid compressed data";
 	}
 
-	res_size = z.total_out;
-	res_data = data_alloc(res_size);
-
-	pos = 0;
-	i = base;
-	while (i) {
-		block_t* next;
-
-		if (pos < res_size) {
-			unsigned run = BLOCK_SIZE;
-			if (run > res_size - pos)
-				run = res_size - pos;
-			memcpy(res_data + pos, i->data, run);
-			pos += run;
-		}
-
-		data_free(i->data);
-		next = i->next;
-		delete i;
-		i = next;
-	}
-
-	if (pos != res_size) {
-		throw error() << "Internal error";
-	}
+	list.join(z, res_data, res_size);
 }
 
 void read_idat(adv_fz* f, unsigned char*& data, unsigned& size, unsigned& type, unsigned char*& res_data, unsigned& res_size)
 {
 	z_stream z;
-	block_t* base;
-	block_t* i;
-	unsigned pos;
+	block_list list;
 	int r;
 	unsigned char* next_data;
 	unsigned next_size;
 	unsigned next_type;
 
-	base = new block_t;
-	base->data = data_alloc(BLOCK_SIZE);
-	base->next = 0;
-	i = base;
-
 	memset(&z, 0, sizeof(z));
 	z.zalloc = 0;
 	z.zfree = 0;
-	z.next_out = i->data;
-	z.avail_out = BLOCK_SIZE;
+	list.output(z);
 	z.next_in = data;
 	z.avail_in = size;
 
@@ -263,14 +316,12 @@ void read_idat(adv_fz* f, unsigned char*& data, unsigned& size, unsigned& type, 
 		}
 
 		if (z.avail_out == 0) {
-			block_t* next;
-			next = new block_t;
-			next->data = data_alloc(BLOCK_SIZE);
-			next->next = 0;
-			i->next = next;
-			i = next;
-			z.next_out = i->data;
-			z.avail_out = BLOCK_SIZE;
+			try {
+				list.grow(z);
+			} catch (...) {
+				inflateEnd(&z);
+				throw;
+			}
 		}
 
 		r = inflate(&z, Z_NO_FLUSH);
@@ -292,31 +343,7 @@ void read_idat(adv_fz* f, unsigned char*& data, unsigned& size, unsigned& type, 
 	size = next_size;
 	type = next_type;
 
-	res_size = z.total_out;
-	res_data = data_alloc(res_size);
-
-	pos = 0;
-	i = base;
-	while (i) {
-		block_t* next;
-
-		if (pos < res_size) {
-			unsigned run = BLOCK_SIZE;
-			if (run > res_size - pos)
-				run = res_size - pos;
-			memcpy(res_data + pos, i->data, run);
-			pos += run;
-		}
-
-		data_free(i->data);
-		next = i->next;
-		delete i;
-		i = next;
-	}
-
-	if (pos != res_size) {
-		throw error() << "Internal error";
-	}
+	list.join(z, res_data, res_size);
 }
 
 void convert_dat(adv_fz* f_in, adv_fz* f_out, unsigned end)
@@ -337,6 +364,11 @@ void convert_dat(adv_fz* f_in, adv_fz* f_out, unsigned end)
 			read_idat(f_in, data, size, type, res_data, res_size);
 
 			unsigned cmp_size = oversize_zlib(res_size);
+			if (cmp_size < res_size) {
+				data_free(res_data);
+				throw error_unsupported() << "Data size bigger than 4GB is not supported";
+			}
+
 			unsigned char* cmp_data = data_alloc(cmp_size);
 
 			if (!compress_zlib(opt_level, cmp_data, cmp_size, res_data, res_size)) {
@@ -428,11 +460,11 @@ void convert_gz(adv_fz* f_in, adv_fz* f_out)
 		copy_data(f_in, f_out, 2);
 	}
 
-	long size = fzsize(f_in);
+	off_t size = fzsize(f_in);
 	if (size < 0) {
 		throw error() << "Error reading";
 	}
-	long pos = fztell(f_in);
+	off_t pos = fztell(f_in);
 	if (pos < 0) {
 		throw error() << "Error reading";
 	}
@@ -441,14 +473,19 @@ void convert_gz(adv_fz* f_in, adv_fz* f_out)
 		throw error() << "Invalid file format";
 	}
 	size -= 8;
+	if ((unsigned long long)size > UINT_MAX) {
+		throw error_unsupported() << "File bigger than 4GB is not supported";
+	}
 
 	unsigned char* res_data;
 	unsigned res_size;
 	read_deflate(f_in, size, res_data, res_size);
 
 	unsigned cmp_size = oversize_deflate(res_size);
-	if (cmp_size < res_size)
-		throw error() << "Data size bigger than 4GB is not supported";
+	if (cmp_size < res_size) {
+		data_free(res_data);
+		throw error_unsupported() << "Data size bigger than 4GB is not supported";
+	}
 
 	unsigned char* cmp_data = data_alloc(cmp_size);
 
@@ -562,7 +599,7 @@ void convert_inplace(const string& path, bool keep_timestamp)
 		}
 	}
 
-	unsigned dst_size = file_size(path_dst);
+	unsigned long long dst_size = file_size(path_dst);
 	if (!opt_force && file_size(path) < dst_size) {
 		// delete the new file
 		remove(path_dst.c_str());
@@ -577,8 +614,8 @@ void convert_inplace(const string& path, bool keep_timestamp)
 
 void rezip_single(const string& file, unsigned long long& total_0, unsigned long long& total_1)
 {
-	unsigned size_0;
-	unsigned size_1;
+	unsigned long long size_0;
+	unsigned long long size_1;
 	string desc;
 
 	if (!file_exists(file)) {

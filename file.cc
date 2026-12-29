@@ -225,7 +225,7 @@ void file_utime(const string& path, const struct stat& st)
 /**
  * Get the size of a file.
  */
-unsigned file_size(const string& path)
+unsigned long long file_size(const string& path)
 {
 	struct stat s;
 	if (stat(path.c_str(), &s) != 0)
@@ -239,7 +239,9 @@ unsigned file_size(const string& path)
  */
 crc_t file_crc(const string& path)
 {
-	unsigned size = file_size(path);
+	unsigned long long size = file_size(path);
+	if (size > UINT_MAX)
+		throw error_unsupported() << "File bigger than 4GB is not supported " << path;
 
 	char* data = (char*)operator new(size);
 
@@ -262,9 +264,9 @@ crc_t file_crc(const string& path)
  */
 void file_copy(const string& path1, const string& path2)
 {
-	unsigned size;
-
-	size = file_size(path1);
+	unsigned long long size = file_size(path1);
+	if (size > UINT_MAX)
+		throw error_unsupported() << "File bigger than 4GB is not supported " << path1;
 
 	char* data = (char*)operator new(size);
 

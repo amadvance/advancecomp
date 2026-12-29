@@ -72,7 +72,7 @@ public:
 		return *this;
 	}
 
-	error& operator<<(const unsigned A)
+	error& operator<<(const unsigned long long A)
 	{
 		std::ostringstream s;
 		s << A /* << " (" << std::hex << A << "h)" */;
@@ -99,7 +99,7 @@ public:
 		return *this;
 	}
 
-	error_invalid& operator<<(const unsigned A)
+	error_invalid& operator<<(const unsigned long long A)
 	{
 		error::operator<<(A);
 		return *this;
@@ -124,7 +124,7 @@ public:
 		return *this;
 	}
 
-	error_unsupported& operator<<(const unsigned A)
+	error_unsupported& operator<<(const unsigned long long A)
 	{
 		error::operator<<(A);
 		return *this;
