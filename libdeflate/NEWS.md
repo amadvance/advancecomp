@@ -1,5 +1,160 @@
 # libdeflate release notes
 
+## Version 1.27
+
+* Significantly improved compression and decompression performance, due to a
+  variety of different optimizations.
+
+  The speedup varies by compression level, compiler, CPU, and source data.
+  However, benchmarks on `x86_64` (specifically: an AMD Ryzen 9 9950X processor,
+  clang 23.1.5 at `-O2`, and measuring geometric mean change across a corpus of
+  different file types) showed the following changes to (de)compression speed:
+
+  | Level | Compression | Decompression |
+  |------:|------------:|--------------:|
+  |     5 |      +4.98% |       +19.37% |
+  |     6 |     +19.08% |       +21.21% |
+  |     7 |     +35.79% |       +20.99% |
+  |     8 |     +53.32% |       +21.18% |
+  |     9 |     +62.10% |       +21.39% |
+  |    10 |     +30.04% |       +20.93% |
+  |    11 |     +50.04% |       +21.79% |
+  |    12 |     +66.41% |       +20.86% |
+
+  ARM64 got much faster as well.
+
+  The compressed output remains the same.  Compression speed at levels 1-4 did
+  not change significantly (but decompression got faster regardless of level).
+
+  As a tradeoff, memory usage has increased a bit: each compressor at levels 5-9
+  is now about 30% larger in 64-bit builds (increased from 652 KiB to 844 KiB),
+  or about 10% larger in 32-bit builds.  Each decompressor is now about 70%
+  larger (increased from 11.3 KiB to 19.3 KiB).
+
+  Thanks to Parker Loflin for several of these optimizations, including the
+  large compression speed improvements at levels 5-9.
+
+* The library now uses C11 atomics (when supported by the compiler) to avoid
+  ThreadSanitizer warnings during CPU feature detection and dynamic dispatch.
+
+* The `libdeflate-gzip` program now reads its input files into memory instead of
+  memory mapping them, to ensure that they won't be concurrently modified during
+  compression or decompression.
+
+* The API documentation now explicitly mentions that input and output buffers
+  must not be concurrently modified.
+
+* The `libdeflate-gzip` program now initially creates files with mode `0600`;
+  restores the owner prior to restoring the mode; and strips the setuid, setgid,
+  and sticky bits.  This increases safety in certain cases.
+
+* The compression and decompression functions now reject sizes above 8 EiB in
+  64-bit binaries or 2 GiB in 32-bit binaries, to avoid undefined behavior in
+  the C code.  This only applies to cases where a single contiguous buffer is
+  that large; a series of smaller compressed chunks is perfectly fine.
+
+* The `*_compress_bound()` functions now clamp the returned size to `SIZE_MAX`
+  if the computed size would have been greater than that.
+
+* Added `-DLIBDEFLATE_NO_LIBC_FALLBACKS` support for freestanding builds.
+
+## Version 1.26
+
+* Added support for compression level -1 as an alias for the default compression
+  level (6).
+
+* libdeflate now requires a C11 compiler.  For Visual Studio builds, this bumps
+  the minimum version up to Visual Studio 2019 v16.8.
+
+* Fixed build failures with clang 18 specifically (clang 19+ unaffected).
+
+* Fixed build failure with glibc 2.43 and later.
+
+* Enabled unaligned access optimizations on all PowerPC variants.
+
+* Improved CRC-32 performance on Arm Neoverse V-Series processors by selecting a
+  faster CRC-32 implementation for these processors.
+
+* The CMakeLists.txt now supports the user overriding `CMAKE_C_FLAGS_RELEASE`.
+
+* The CMakeLists.txt no longer runs installation commands when it is built as a
+  subproject.
+
+* The prebuilt Windows binaries are now 64-bit only.  Prebuilt 32-bit binaries
+  are no longer provided, though they can still be built by users.
+
+## Version 1.25
+
+* Fixed a build error with gcc 16.
+
+* The libdeflate CMake package is now relocatable.
+
+## Version 1.24
+
+* The CMake-based build system now supports Apple Framework builds.
+
+* libdeflate now builds for Windows ARM64EC.
+
+* Made another small optimization to the x86 and ARM CRC32 code.
+
+* Fixed a compiler warning on certain platforms (issue #416).
+
+## Version 1.23
+
+* Fixed bug introduced in 1.20 where incorrect checksums could be calculated if
+  libdeflate was compiled with clang at -O0 and run on a CPU supporting AVX512.
+
+* Fixed bug introduced in 1.20 where incorrect checksums could be calculated in
+  rare cases on macOS computers that support AVX512 and are running an older
+  version of macOS that contains a bug that corrupts AVX512 registers.  This
+  could occur only if code outside libdeflate enabled AVX512 in the thread.
+
+* Fixed build error when using -mno-evex512 with clang 18+ or gcc 14+.
+
+* Increased the minimum CMake version to 3.10.
+
+* Further optimized the x86 CRC code.
+
+## Version 1.22
+
+* The CMake-based build system now implements a workaround for gcc being paired
+  with a too-old binutils version.  This can prevent build errors.
+
+## Version 1.21
+
+* Fixed build error on x86 with gcc 8.1 and gcc 8.2.
+
+* Fixed build error on x86 when gcc 11 is paired with a binutils version that
+  doesn't support AVX-VNNI, e.g. as it is on RHEL 9.
+
+* Fixed build error on arm64 with gcc 6.
+
+* Fixed build error on arm64 with gcc 13.1 and later with some -mcpu options.
+
+* Enabled detection of dotprod support in Windows ARM64 builds.
+
+## Version 1.20
+
+* Improved CRC-32 performance on recent x86 CPUs by adding
+  VPCLMULQDQ-accelerated implementations using 256-bit and 512-bit vectors.
+
+* Improved Adler-32 performance on recent x86 CPUs by adding
+  VNNI-accelerated implementations using 256-bit and 512-bit vectors.
+
+* Improved CRC-32 and Adler-32 performance on short inputs.
+
+* Optimized the portable implementation of Adler-32.
+
+* Added some basic optimizations for RISC-V.
+
+* Dropped support for gcc versions older than v4.9 (released in 2014)
+  and clang versions older than v3.9 (released in 2016).
+
+* Dropped support for CRC-32 acceleration on 32-bit ARM using the ARMv8 pmull or
+  crc32 instructions.  This code only worked on CPUs that also have a 64-bit
+  mode, and it was already disabled on many compiler versions due to compiler
+  limitations.  CRC-32 acceleration remains fully supported on 64-bit ARM.
+
 ## Version 1.19
 
 * Added new functions `libdeflate_alloc_compressor_ex()` and

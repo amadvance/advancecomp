@@ -31,7 +31,6 @@
 #include "cpu_features.h"
 
 #if HAVE_NEON_NATIVE
-#  include <arm_neon.h>
 static forceinline void
 matchfinder_init_neon(mf_pos_t *data, size_t size)
 {
@@ -53,7 +52,7 @@ matchfinder_init_neon(mf_pos_t *data, size_t size)
 }
 #define matchfinder_init matchfinder_init_neon
 
-static forceinline void
+static NOINLINE MAYBE_UNUSED void
 matchfinder_rebase_neon(mf_pos_t *data, size_t size)
 {
 	int16x8_t *p = (int16x8_t *)data;

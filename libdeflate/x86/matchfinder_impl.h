@@ -30,8 +30,7 @@
 
 #include "cpu_features.h"
 
-#if HAVE_AVX2_NATIVE
-#  include <immintrin.h>
+#ifdef __AVX2__
 static forceinline void
 matchfinder_init_avx2(mf_pos_t *data, size_t size)
 {
@@ -53,7 +52,7 @@ matchfinder_init_avx2(mf_pos_t *data, size_t size)
 }
 #define matchfinder_init matchfinder_init_avx2
 
-static forceinline void
+static NOINLINE MAYBE_UNUSED void
 matchfinder_rebase_avx2(mf_pos_t *data, size_t size)
 {
 	__m256i *p = (__m256i *)data;
@@ -76,7 +75,6 @@ matchfinder_rebase_avx2(mf_pos_t *data, size_t size)
 #define matchfinder_rebase matchfinder_rebase_avx2
 
 #elif HAVE_SSE2_NATIVE
-#  include <emmintrin.h>
 static forceinline void
 matchfinder_init_sse2(mf_pos_t *data, size_t size)
 {
@@ -98,7 +96,7 @@ matchfinder_init_sse2(mf_pos_t *data, size_t size)
 }
 #define matchfinder_init matchfinder_init_sse2
 
-static forceinline void
+static NOINLINE MAYBE_UNUSED void
 matchfinder_rebase_sse2(mf_pos_t *data, size_t size)
 {
 	__m128i *p = (__m128i *)data;
