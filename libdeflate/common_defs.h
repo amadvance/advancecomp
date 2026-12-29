@@ -82,7 +82,10 @@
 #  if defined(__x86_64__)
 #    define ARCH_X86_64
 #  elif defined(__i386__)
-#    define ARCH_X86_32
+     /* AdvanceCOMP: the vector code requires an alignment not supported by DOS */
+#    ifndef __DJGPP__
+#      define ARCH_X86_32
+#    endif
 #  elif defined(__aarch64__)
 #    define ARCH_ARM64
 #  elif defined(__arm__)

@@ -134,6 +134,7 @@ EXTRA_DIST = \
 	doc/advdef.txt doc/advzip.txt doc/advpng.txt doc/advmng.txt doc/history.txt doc/readme.txt doc/authors.txt doc/install.txt \
 	autogen.sh autover.sh \
 	7z/README \
+	libdeflate/README \
 	libdeflate/README.md \
 	libdeflate/COPYING \
 	libdeflate/NEWS.md \
@@ -216,14 +217,18 @@ noinst_HEADERS = \
 	libdeflate/arm/crc32_impl.h \
 	libdeflate/arm/crc32_pmull_helpers.h \
 	libdeflate/arm/crc32_pmull_wide.h \
+	libdeflate/arm/decompress_impl.h \
+	libdeflate/arm/find_min_cost_path.h \
 	libdeflate/arm/matchfinder_impl.h \
+	libdeflate/riscv/matchfinder_impl.h \
 	libdeflate/x86/adler32_impl.h \
+	libdeflate/x86/adler32_template.h \
 	libdeflate/x86/cpu_features.h \
 	libdeflate/x86/crc32_impl.h \
 	libdeflate/x86/crc32_pclmul_template.h \
 	libdeflate/x86/decompress_impl.h \
+	libdeflate/x86/find_min_cost_path.h \
 	libdeflate/x86/matchfinder_impl.h \
-	libdeflate/adler32_vec_template.h \
 	libdeflate/bt_matchfinder.h \
 	libdeflate/common_defs.h \
 	libdeflate/cpu_features_common.h \
@@ -232,6 +237,7 @@ noinst_HEADERS = \
 	libdeflate/decompress_template.h \
 	libdeflate/deflate_compress.h \
 	libdeflate/deflate_constants.h \
+	libdeflate/find_min_cost_path_template.h \
 	libdeflate/gzip_constants.h \
 	libdeflate/hc_matchfinder.h \
 	libdeflate/ht_matchfinder.h \

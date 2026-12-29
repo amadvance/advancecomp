@@ -12,6 +12,7 @@ AdvanceCOMP Version 3.0 2027/01
 	) Added a new advdef --keep-timestamp option [squeeze69].
 	) Added support for grayscale PNG images, with and without
 		alpha [Wolf].
+	) Update libdeflate to 1.27.
 	) Update zopfli to 1.0.3 and to its most recent commit ccf9f05.
 	) Fixed a misaligned memory access in zopfli.
 	) Fixed out of bounds memory accesses in advmng with invalid MNG files

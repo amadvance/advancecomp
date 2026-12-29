@@ -37,7 +37,7 @@
 
 #define LIBDEFLATEAPI	LIBDEFLATE_EXPORT_SYM LIBDEFLATE_ALIGN_STACK
 
-#include "../common_defs.h"
+#include "common_defs.h"
 
 /*
  * Some compilers (e.g. MSVC) don't support C11 atomics.  Fall back to
