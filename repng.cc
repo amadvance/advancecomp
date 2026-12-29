@@ -295,7 +295,7 @@ void rezip_single(const string& file, unsigned long long& total_0, unsigned long
 		} else {
 			cout << "  0";
 		}
-		cout << "% " << file;
+		cout << "% " << printable(file);
 		if (desc.length())
 			cout << " (" << desc << ")";
 		cout << endl;
@@ -329,7 +329,7 @@ void list_all(int argc, char* argv[])
 {
 	for (int i = 0; i < argc; ++i) {
 		if (argc > 1 && !opt_crc)
-			cout << "File: " << argv[i] << endl;
+			cout << "File: " << printable(argv[i]) << endl;
 		png_print(argv[i]);
 	}
 }

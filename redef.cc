@@ -644,7 +644,7 @@ void rezip_single(const string& file, unsigned long long& total_0, unsigned long
 		} else {
 			cout << "  0";
 		}
-		cout << "% " << file;
+		cout << "% " << printable(file);
 		if (desc.length())
 			cout << " (" << desc << ")";
 		cout << endl;

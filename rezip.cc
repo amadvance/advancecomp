@@ -69,7 +69,7 @@ void rezip_single(const string& file, unsigned long long& total_0, unsigned long
 		} else {
 			cout << "  0";
 		}
-		cout << "% " << file << endl;
+		cout << "% " << printable(file) << endl;
 	}
 
 	total_0 += size_0;
@@ -134,7 +134,7 @@ Archive:  /mnt/bag/home/am/data/src/advscan/prova.zip
 
 		} else {
 
-			cout << "Archive:  " << file << endl;
+			cout << "Archive:  " << printable(file) << endl;
 			cout << "  Length   Method    Size  Ratio   Date   Time   CRC-32    Name" << endl;
 			cout << " --------  ------  ------- -----   ----   ----   ------    ----" << endl;
 
@@ -216,7 +216,7 @@ Archive:  /mnt/bag/home/am/data/src/advscan/prova.zip
 
 				cout << "  ";
 
-				cout << i->name_get();
+				cout << printable(i->name_get());
 
 				cout << endl;
 
@@ -271,7 +271,7 @@ void test_single(const string& file, bool quiet)
 	}
 
 	if (!quiet)
-		cout << file << endl;
+		cout << printable(file) << endl;
 
 	try {
 		z.open();
@@ -356,7 +356,7 @@ void extract_all(int argc, char* argv[], bool quiet)
 			if (file.length() && file[file.length() - 1] != '/') {
 
 				if (!quiet)
-					cout << file << endl;
+					cout << printable(file) << endl;
 
 				file_mktree(file);
 
@@ -423,7 +423,7 @@ void add_single(zip& z, const string& local, const string& common, bool quiet, b
 
 		try {
 			if (!quiet)
-				cout << file << endl;
+				cout << printable(file) << endl;
 
 			FILE* f = fopen(file.c_str(), "rb");
 			if (!f)

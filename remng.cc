@@ -747,7 +747,7 @@ void extract(const string& path_src)
 		path_dst << ".png";
 
 		if (!opt_quiet) {
-			cout << path_dst.str() << endl;
+			cout << printable(path_dst.str()) << endl;
 		}
 
 		f_out = fzopen(path_dst.str().c_str(), "wb");
@@ -781,7 +781,7 @@ void extract(const string& path_src)
 	if (opt_verbose) {
 		cout << endl;
 		cout << "Example mencoder call:" << endl;
-		cout << "mencoder " << base << "-\\*.png -mf on:w=" << adv_mng_width_get(mng) << ":h=" << adv_mng_height_get(mng) << ":fps=" << adv_mng_frequency_get(mng) / first_tick << ":type=png -ovc lavc -lavcopts vcodec=mpeg4:vbitrate=1000:vhq -o " << base << ".avi" << endl;
+		cout << "mencoder " << printable(base) << "-\\*.png -mf on:w=" << adv_mng_width_get(mng) << ":h=" << adv_mng_height_get(mng) << ":fps=" << adv_mng_frequency_get(mng) / first_tick << ":type=png -ovc lavc -lavcopts vcodec=mpeg4:vbitrate=1000:vhq -o " << printable(base) << ".avi" << endl;
 	}
 
 	adv_mng_done(mng);
@@ -970,7 +970,7 @@ void remng_single(const string& file, unsigned long long& total_0, unsigned long
 		} else {
 			cout << "  0";
 		}
-		cout << "% " << file;
+		cout << "% " << printable(file);
 		if (desc.length())
 			cout << " (" << desc << ")";
 		cout << endl;
@@ -1004,7 +1004,7 @@ void list_all(int argc, char* argv[])
 {
 	for (int i = 0; i < argc; ++i) {
 		if (argc > 1 && !opt_crc)
-			cout << "File: " << argv[i] << endl;
+			cout << "File: " << printable(argv[i]) << endl;
 		mng_print(argv[i]);
 	}
 }

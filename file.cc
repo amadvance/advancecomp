@@ -30,6 +30,75 @@
 
 using namespace std;
 
+#if !defined(__WIN32__) && !defined(__MSDOS__)
+/**
+ * Get the length of the UTF-8 multibyte char at the specified position.
+ * \return 0 if it's not a valid one.
+ */
+static size_t utf8_length(const string& s, size_t pos)
+{
+	unsigned char c = s[pos];
+	size_t len;
+
+	if (c >= 0xC2 && c <= 0xDF)
+		len = 2;
+	else if (c >= 0xE0 && c <= 0xEF)
+		len = 3;
+	else if (c >= 0xF0 && c <= 0xF4)
+		len = 4;
+	else
+		return 0;
+
+	if (len > s.length() - pos)
+		return 0;
+
+	for (size_t i = 1; i < len; ++i)
+		if (((unsigned char)s[pos + i] & 0xC0) != 0x80)
+			return 0;
+
+	return len;
+}
+#endif
+
+string printable(const string& s)
+{
+	string r;
+
+	for (size_t i = 0; i < s.length(); ++i) {
+		unsigned char c = s[i];
+
+		if (c < 0x20 || c == 0x7F) {
+			r += '^';
+			r += (char)(c ^ 0x40);
+			continue;
+		}
+
+#if !defined(__WIN32__) && !defined(__MSDOS__)
+		// the control chars from 0x80 to 0x9F, as single bytes or encoded in UTF-8.
+		// In Windows and DOS they are instead normal letters of the console code page.
+		size_t len = utf8_length(s, i);
+		if (len == 2 && c == 0xC2 && (unsigned char)s[i + 1] < 0xA0) {
+			r += '?';
+			++i;
+			continue;
+		}
+		if (len != 0) {
+			r.append(s, i, len);
+			i += len - 1;
+			continue;
+		}
+		if (c >= 0x80 && c < 0xA0) {
+			r += '?';
+			continue;
+		}
+#endif
+
+		r += (char)c;
+	}
+
+	return r;
+}
+
 crc_t crc_compute(const char* data, unsigned len)
 {
 	return crc32(0, (unsigned char*)data, len);

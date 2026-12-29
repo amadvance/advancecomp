@@ -26,6 +26,14 @@
 #include <sstream>
 #include <iomanip>
 
+/**
+ * Convert a string to a form that is safe to print.
+ * The control chars are printed like "^[", as zip and unzip do, to avoid that names
+ * and texts read from the files can send commands to the terminal.
+ * To use only for printing, never for file names to open or to store.
+ */
+std::string printable(const std::string& s);
+
 class error {
 	std::string function;
 	std::string file;
@@ -62,13 +70,13 @@ public:
 
 	error& operator<<(const char* A)
 	{
-		desc += A;
+		desc += printable(A);
 		return *this;
 	}
 
 	error& operator<<(const std::string& A)
 	{
-		desc += A;
+		desc += printable(A);
 		return *this;
 	}
 

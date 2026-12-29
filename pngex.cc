@@ -235,7 +235,7 @@ void png_print_chunk(unsigned type, unsigned char* data, unsigned size)
 	be_uint32_write(tag, type);
 	tag[4] = 0;
 
-	cout << tag << setw(8) << size;
+	cout << printable(tag) << setw(8) << size;
 
 	switch (type) {
 	case ADV_MNG_CN_MHDR :

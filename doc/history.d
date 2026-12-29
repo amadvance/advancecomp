@@ -42,6 +42,8 @@ AdvanceCOMP Version 3.0 2027/01
 		than 65535 files, and of PNG chunks bigger than 2GB. They are not
 		supported, and now they are refused, without any change to the
 		original file.
+	) Print the control chars present in file names and chunk types in a
+		readable form, instead of sending them to the terminal.
 	) Build with -O3 if supported by the compiler.
 	) Fixed advzip to not delete archives containing only empty files or
 		directories, and to create them with the -a option [bug #234].
