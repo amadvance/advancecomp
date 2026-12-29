@@ -28,16 +28,16 @@ AC_SYS_LARGEFILE
 AC_CHECK_LIB([z], [adler32], [], [AC_MSG_ERROR([the libz library is missing])])
 
 dnl Checks for header files.
-AC_HEADER_STDC
 AC_HEADER_SYS_WAIT
-AC_HEADER_DIRENT
-AC_HEADER_TIME
-AC_CHECK_HEADERS([unistd.h getopt.h utime.h stdarg.h varargs.h stdint.h])
+AC_CHECK_HEADERS([dirent.h unistd.h getopt.h utime.h stdarg.h varargs.h stdint.h])
 AC_CHECK_HEADERS([sys/types.h sys/stat.h sys/time.h sys/utime.h])
 
 dnl Checks for typedefs, structures, and compiler characteristics.
-AC_C_CONST
 AC_C_INLINE
+
+dnl Enable the warnings
+AC_CHECK_CC_OPT([-Wall], [CFLAGS="$CFLAGS -Wall"], [])
+AC_CHECK_CXX_OPT([-Wall], [CXXFLAGS="$CXXFLAGS -Wall"], [])
 
 dnl Optimize at -O3
 AC_CHECK_CC_OPT([-O3], [CFLAGS="$CFLAGS -O3"], [])
@@ -69,9 +69,8 @@ AC_ARG_ENABLE([valgrind],
 AC_ARG_ENABLE([debug],
 	[AS_HELP_STRING([--enable-debug],[enable debugging])],
 	[
-	TESTENV=""
-	CFLAGS="-O0 -g -Wall -Wextra"
-	CXXFLAGS="-O0 -g -Wall -Wextra"
+	CFLAGS="-Og -g -Wall -Wextra"
+	CXXFLAGS="-Og -g -Wall -Wextra"
 	],
 	[])
 
