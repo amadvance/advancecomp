@@ -1,6 +1,105 @@
 .TH "History For AdvanceCOMP" 1
 .SH NAME
 advcomp \- History For AdvanceCOMP
+.SH ADVANCECOMP VERSION 3.0 2027/01 
+.PD 0
+.IP \(bu
+Faster advmng recompression. A fast compression test chooses between
+the delta and the replacement image of each frame, avoiding in most
+cases to compress both, and almost halving the compression time.
+.IP \(bu
+Faster advmng scroll detection using SSE2 and NEON.
+.IP \(bu
+Fixed advmng scroll detection for RGBA images.
+.IP \(bu
+Fixed reading of MNG files with a scrolling area larger than the
+frame, rejected with an \[dq]Invalid move\[dq] error since version 2.4.
+.IP \(bu
+Added a new advdef \-\-keep\-timestamp option [squeeze69].
+.IP \(bu
+Added support for grayscale PNG images, with and without
+alpha [Wolf].
+.IP \(bu
+Removed the old 7z library. The \-3 option now uses zopfli with 5
+iterations, and the \-4 option uses zopfli with 15 iterations,
+instead of 5. They compress more, but they are slower.
+.IP \(bu
+Removed the experimental \-N option of advzip. The archives created
+with it can be converted with the version 2.6, recompressing
+them without the \-N option.
+.IP \(bu
+Use the maximum compression level of libdeflate also for .gz files.
+.IP \(bu
+Update libdeflate to 1.27.
+.IP \(bu
+Update zopfli to 1.0.3 and to its most recent commit ccf9f05.
+.IP \(bu
+Fixed a misaligned memory access in zopfli.
+.IP \(bu
+Fixed out of bounds memory accesses in advmng with invalid MNG files
+having a second IHDR of a different size, a delta image out of
+the frame, or a reversed palette range [Anuragh K.P].
+.IP \(bu
+Fixed an out of bounds memory read in advzip with invalid ZIP files
+having different sizes for a stored file [Anuragh K.P].
+.IP \(bu
+Fixed other out of bounds memory accesses in advpng and advmng with
+incomplete palettes, too big images, and images with zero width
+or height [Anuragh K.P].
+.IP \(bu
+Fixed an out of bounds memory read in advpng and advmng with invalid
+filter types, that could copy unrelated memory in the output.
+.IP \(bu
+Fixed advzip \-x to never write files outside the current directory.
+Absolute paths are extracted as relative ones, and archives with
+\[dq]..\[dq] in the paths are refused.
+.IP \(bu
+Fixed advzip \-a to never store absolute paths when a directory is
+specified with an ending slash, and to not create an empty archive
+when the directory is \[dq].\[dq] or \[dq]..\[dq].
+.IP \(bu
+Fixed the temporary files to never overwrite existing files or follow
+symbolic links created by other users in the same directory.
+.IP \(bu
+Fixed out of bounds memory reads in the advmng scroll detection with
+images smaller than the scroll range, or of different sizes.
+.IP \(bu
+Fixed advdef to never drop data from .gz files with more than one
+member. They are now joined in a single member.
+.IP \(bu
+Fixed advdef to never recompress .gz files with an extra field, like
+the dictzip ones, because it may contain an index of the compressed
+data. They are now left unchanged.
+.IP \(bu
+Fixed all the tools to never replace the original file with a truncated
+one if the disk is full, and to report the error.
+.IP \(bu
+Fixed all the tools to recompress the file pointed to by a symbolic
+link, instead of replacing the link with a new file.
+.IP \(bu
+Fixed advmng \-x and advzip \-x to never write through an existing
+symbolic link with the name of an extracted file. Now they fail.
+.IP \(bu
+Keep the permissions, and if possible the owner, of the recompressed
+files. In Windows keep the access control list.
+.IP \(bu
+Fixed the handling of files bigger than 4GB, of ZIP archives with more
+than 65535 files, and of PNG chunks bigger than 2GB. They are not
+supported, and now they are refused, without any change to the
+original file.
+.IP \(bu
+Print the control chars present in file names and chunk types in a
+readable form, instead of sending them to the terminal.
+.IP \(bu
+Build with \-O3 if supported by the compiler.
+.IP \(bu
+Fixed advzip to not delete archives containing only empty files or
+directories, and to create them with the \-a option [bug #234].
+.IP \(bu
+Fixed SourceForge bugs #258, #259, #271, #272, #277, #278, #280,
+#283, #284, #285, #293, #294, #295, #296, #297, #298, #299,
+#311, #312.
+.PD
 .SH ADVANCECOMP VERSION 2.6 2023/10 
 .PD 0
 .IP \(bu

@@ -14,13 +14,12 @@ advdef [\-z, \-\-recompress] [\-0, \-\-shrink\-store]
 .PD 0
 .PP
 .PD
-	[\-f, \-\-force] [\-q, \-\-quiet]
+	[\-f, \-\-force] [\-k, \-\-keep\-timestamp] [\-q, \-\-quiet]
 .PD 0
 .PP
 .PD
 	[\-h, \-\-help] [\-V, \-\-version] FILES...
 .PD 0
-.PP
 .PD
 .SH DESCRIPTION 
 The main purpose of this utility is to recompress the
@@ -29,6 +28,11 @@ files.
 .PP
 The internal structure of the files isn\'t changed.
 Only the compressed data is modified.
+.PP
+The .gz files with more than one member are converted to a
+single member, keeping only the name and the time of the first.
+The .gz files with an extra field are not supported, and they
+are left unchanged.
 .SH OPTIONS 
 .TP
 .B \-z, \-\-recompress FILES...
@@ -53,26 +57,31 @@ compressor.
 This is the default level of compression.
 .TP
 .B \-3, \-\-shrink\-extra
-Set the compression level to \[dq]extra\[dq] using the 7z
-compressor.
-You can define the compressor iterations with
+Set the compression level to \[dq]extra\[dq] using the zopfli
+compressor with 5 iterations.
+It\'s a lot slower than \-2.
+You can increase the number of iterations with
 the \-i, \-\-iter option.
 .TP
 .B \-4, \-\-shrink\-insane
 Set the compression level to \[dq]insane\[dq] using the zopfli
-compressor.
-You can define the compressor iterations with
+compressor with 15 iterations.
+You can increase the number of iterations with
 the \-i, \-\-iter option.
 .TP
 .B \-i, \-\-iter N
-Define an additional numer of iterations for the 7z and zopfli
-compressors for modes \-3 and \-4.
+Set the number of iterations of the zopfli compressor
+for the levels \-3 and \-4. Values lower than the
+default of the level, 5 for \-3 and 15 for \-4, are ignored.
 More iterations usually give a better compression, but may
 require a lot more time.
-Try for example with 10, 15, 20, and so on.
+Try for example with 20, 30, 50, and so on.
 .TP
 .B \-f, \-\-force
 Force the use of the new file also if it\'s bigger.
+.TP
+.B \-k, \-\-keep\-timestamp
+Keep the original timestamp of the recompressed files.
 .SH LIMITATIONS 
 The advdef program cannot be used to recompress huge files
 because it needs to allocate memory for both the complete

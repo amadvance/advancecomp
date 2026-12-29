@@ -9,7 +9,7 @@
 advdef [-z, --recompress] [-0, --shrink-store]
 	[-1, --shrink-fast] [-2, --shrink-normal] [-3, --shrink-extra]
 	[-4, --shrink-insane] [-i, --iter N]
-	[-f, --force] [-q, --quiet]
+	[-f, --force] [-k, --keep-timestamp] [-q, --quiet]
 	[-h, --help] [-V, --version] FILES...
 
 
@@ -22,6 +22,11 @@ files.
 
 The internal structure of the files isn't changed.
 Only the compressed data is modified.
+
+The .gz files with more than one member are converted to a
+single member, keeping only the name and the time of the first.
+The .gz files with an extra field are not supported, and they
+are left unchanged.
 
 
 3 OPTIONS
@@ -49,26 +54,31 @@ Only the compressed data is modified.
         This is the default level of compression.
 
     -3, --shrink-extra
-        Set the compression level to "extra" using the 7z
-        compressor.
-        You can define the compressor iterations with
+        Set the compression level to "extra" using the zopfli
+        compressor with 5 iterations.
+        It's a lot slower than -2.
+        You can increase the number of iterations with
         the -i, --iter option.
 
     -4, --shrink-insane
         Set the compression level to "insane" using the zopfli
-        compressor.
-        You can define the compressor iterations with
+        compressor with 15 iterations.
+        You can increase the number of iterations with
         the -i, --iter option.
 
     -i, --iter N
-        Define an additional numer of iterations for the 7z and zopfli
-        compressors for modes -3 and -4.
+        Set the number of iterations of the zopfli compressor
+        for the levels -3 and -4. Values lower than the
+        default of the level, 5 for -3 and 15 for -4, are ignored.
         More iterations usually give a better compression, but may
         require a lot more time.
-        Try for example with 10, 15, 20, and so on.
+        Try for example with 20, 30, 50, and so on.
 
     -f, --force
         Force the use of the new file also if it's bigger.
+
+    -k, --keep-timestamp
+        Keep the original timestamp of the recompressed files.
 
 
 4 LIMITATIONS
