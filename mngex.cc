@@ -424,7 +424,7 @@ static void mng_write_move(adv_mng_write* mng, adv_fz* f, unsigned* fc, int shif
  * are within the margin, the two final sizes are also expected to be close.
  *
  * The measures above were done with the normal level (libdeflate level 12).
- * The test is used also with the extra (7z) and insane (zopfli) levels,
+ * The test is used also with the extra and insane levels (zopfli),
  * because they are all deflate compressors that rank the two images in the
  * same way, and being even slower, the saving is even larger.
  * It's not used with the none and fast levels, where the compression costs

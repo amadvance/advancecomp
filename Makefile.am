@@ -1,26 +1,5 @@
 bin_PROGRAMS = advzip advpng advmng advdef
 
-7z_SOURCES = \
-	7z/7zdeflate.cc \
-	7z/7zlzma.cc \
-	7z/AriBitCoder.cc \
-	7z/CRC.cc \
-	7z/DeflateDecoder.cc \
-	7z/DeflateEncoder.cc \
-	7z/HuffmanEncoder.cc \
-	7z/IInOutStreams.cc \
-	7z/InByte.cc \
-	7z/LSBFDecoder.cc \
-	7z/LSBFEncoder.cc \
-	7z/LZMA.cc \
-	7z/LZMADecoder.cc \
-	7z/LZMAEncoder.cc \
-	7z/LenCoder.cc \
-	7z/LiteralCoder.cc \
-	7z/OutByte.cc \
-	7z/WindowIn.cc \
-	7z/WindowOut.cc
-
 libdeflate_SOURCES = \
 	libdeflate/arm/cpu_features.c \
 	libdeflate/x86/cpu_features.c \
@@ -61,7 +40,6 @@ advzip_SOURCES = \
 	getopt.c \
 	snprintf.c \
 	portable.c \
-	$(7z_SOURCES) \
 	$(libdeflate_SOURCES) \
 	$(zopfli_SOURCES)
 
@@ -79,7 +57,6 @@ advpng_SOURCES = \
 	lib/png.c \
 	lib/error.c \
 	lib/snstring.c \
-	$(7z_SOURCES) \
 	$(libdeflate_SOURCES) \
 	$(zopfli_SOURCES)
 
@@ -100,7 +77,6 @@ advmng_SOURCES = \
 	lib/mng.c \
 	lib/error.c \
 	lib/snstring.c \
-	$(7z_SOURCES) \
 	$(libdeflate_SOURCES) \
 	$(zopfli_SOURCES)
 
@@ -119,7 +95,6 @@ advdef_SOURCES = \
 	lib/snstring.c \
 	lib/png.c \
 	lib/mng.c \
-	$(7z_SOURCES) \
 	$(libdeflate_SOURCES) \
 	$(zopfli_SOURCES)
 
@@ -133,7 +108,6 @@ EXTRA_DIST = \
 	doc/advdef.1 doc/advzip.1 doc/advpng.1 doc/advmng.1 doc/history.1 doc/readme.1 doc/authors.1 doc/install.1 \
 	doc/advdef.txt doc/advzip.txt doc/advpng.txt doc/advmng.txt doc/history.txt doc/readme.txt doc/authors.txt doc/install.txt \
 	autogen.sh autover.sh \
-	7z/README \
 	libdeflate/README \
 	libdeflate/README.md \
 	libdeflate/COPYING \
@@ -172,46 +146,6 @@ noinst_HEADERS = \
 	lib/error.h \
 	lib/snstring.h \
 	lib/extra.h \
-	7z/7z.h \
-	7z/AriBitCoder.h \
-	7z/AriConst.h \
-	7z/AriPrice.h \
-	7z/BinTree.h \
-	7z/BinTree2.h \
-	7z/BinTree2Main.h \
-	7z/BinTree3.h \
-	7z/BinTree3Main.h \
-	7z/BinTree3Z.h \
-	7z/BinTree3ZMain.h \
-	7z/BinTree4.h \
-	7z/BinTree4Main.h \
-	7z/BinTree4b.h \
-	7z/BinTree4bMain.h \
-	7z/BinTreeMF.h \
-	7z/BinTreeMFMain.h \
-	7z/BinTreeMain.h \
-	7z/BitTreeCoder.h \
-	7z/CRC.h \
-	7z/Const.h \
-	7z/DeflateDecoder.h \
-	7z/DeflateEncoder.h \
-	7z/HuffmanDecoder.h \
-	7z/HuffmanEncoder.h \
-	7z/IInOutStreams.h \
-	7z/InByte.h \
-	7z/LSBFDecoder.h \
-	7z/LSBFEncoder.h \
-	7z/LZMA.h \
-	7z/LZMADecoder.h \
-	7z/LZMAEncoder.h \
-	7z/LenCoder.h \
-	7z/LiteralCoder.h \
-	7z/OutByte.h \
-	7z/Portable.h \
-	7z/RCDefs.h \
-	7z/RangeCoder.h \
-	7z/WindowIn.h \
-	7z/WindowOut.h \
 	libdeflate/arm/adler32_impl.h \
 	libdeflate/arm/cpu_features.h \
 	libdeflate/arm/crc32_impl.h \
@@ -309,9 +243,9 @@ doc/copying.txt: COPYING
 
 # We don't test wth -L the with -3 and -4 because the result is depending on
 # the compiler and/or optimization options.
-# This is likely a defect of 7z/zopfli implementation.
-# For zopfli a possible cause is the use of qsort() (not stable sorting),
-# that may be different on different platforms.
+# This is likely a defect of the zopfli implementation.
+# A possible cause is the use of qsort() (not stable sorting), that may be
+# different on different platforms.
 check-local: ./advzip$(EXEEXT) test/test.lst
 	@cp $(srcdir)/test/archive.zip .
 	@chmod u+w archive.zip
@@ -324,9 +258,6 @@ check-local: ./advzip$(EXEEXT) test/test.lst
 	$(TESTENV) ./advzip$(EXEEXT) -z -4 archive.zip
 	$(TESTENV) ./advzip$(EXEEXT) -t -p archive.zip
 	$(TESTENV) ./advzip$(EXEEXT) -a check.zip $(srcdir)/COPYING
-	$(TESTENV) ./advzip$(EXEEXT) -t -p check.zip
-	$(TESTENV) ./advzip$(EXEEXT) -L check.zip >> check.lst
-	$(TESTENV) ./advzip$(EXEEXT) -a -N check.zip $(srcdir)/COPYING
 	$(TESTENV) ./advzip$(EXEEXT) -t -p check.zip
 	$(TESTENV) ./advzip$(EXEEXT) -L check.zip >> check.lst
 	$(TESTENV) ./advzip$(EXEEXT) -z -3 check.zip

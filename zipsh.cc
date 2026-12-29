@@ -44,9 +44,8 @@ void zip_entry::uncompressed_read(unsigned char* uncompressed_data) const
 		}
 #endif
 	} else if (info.compression_method == ZIP_METHOD_LZMA) {
-		if (!decompress_lzma_7z(data, compressed_size_get(), uncompressed_data, uncompressed_size_get())) {
-			throw error_invalid() << "Invalid compressed data on file " << name_get();
-		}
+		// created by the option -N of advzip until version 2.6
+		throw error_unsupported() << "LZMA compression not supported anymore, convert the archive with advzip 2.6 using -z without -N, on file " << name_get();
 	} else if (info.compression_method == ZIP_METHOD_STORE) {
 		if (compressed_size_get() != uncompressed_size_get()) {
 			throw error_invalid() << "Invalid stored size on file " << name_get();
@@ -77,15 +76,14 @@ void zip_entry::test() const
 	data_free(uncompressed_data);
 }
 
-static bool got(unsigned char* c0_data, unsigned c0_size, unsigned c0_met, unsigned char* c1_data, unsigned c1_size, unsigned c1_met, bool substitute_if_equal, bool standard, bool store)
+static bool got(unsigned char* c0_data, unsigned c0_size, unsigned c0_met, unsigned char* c1_data, unsigned c1_size, unsigned c1_met, bool substitute_if_equal, bool store)
 {
 	bool c0_acceptable = c0_data != 0;
 	bool c1_acceptable = c1_data != 0;
 
-	if (standard) {
-		c0_acceptable = c0_acceptable && (c0_met <= ZIP_METHOD_DEFLATE);
-		c1_acceptable = c1_acceptable && (c1_met <= ZIP_METHOD_DEFLATE);
-	}
+	// always convert to a compression method supported by all the programs
+	c0_acceptable = c0_acceptable && (c0_met <= ZIP_METHOD_DEFLATE);
+	c1_acceptable = c1_acceptable && (c1_met <= ZIP_METHOD_DEFLATE);
 
 	if (store) {
 		c0_acceptable = c0_acceptable && (c0_met == ZIP_METHOD_STORE);
@@ -107,7 +105,7 @@ static bool got(unsigned char* c0_data, unsigned c0_size, unsigned c0_met, unsig
 	return false;
 }
 
-bool zip_entry::shrink(bool standard, shrink_t level)
+bool zip_entry::shrink(shrink_t level)
 {
 	assert(data);
 
@@ -162,109 +160,13 @@ bool zip_entry::shrink(bool standard, shrink_t level)
 		unsigned c1_met;
 		unsigned c1_fla;
 
-		if (level.level != shrink_fast && !standard) {
-			unsigned lzma_algo;
-			unsigned lzma_dictsize;
-			unsigned lzma_fastbytes;
-
-			switch (level.level) {
-			case shrink_normal :
-				lzma_algo = 1;
-				lzma_dictsize = 1 << 20;
-				lzma_fastbytes = 32;
-				break;
-			case shrink_extra :
-				lzma_algo = 2;
-				lzma_dictsize = 1 << 22;
-				lzma_fastbytes = 64;
-				break;
-			case shrink_insane :
-				lzma_algo = 2;
-				lzma_dictsize = 1 << 24;
-				lzma_fastbytes = 64;
-				break;
-			default :
-				assert(0);
-			}
-
-			// compress with lzma
-			c1_data = data_alloc(uncompressed_size_get());
-			c1_size = uncompressed_size_get();
-			c1_ver = 20;
-			c1_met = ZIP_METHOD_LZMA;
-			c1_fla = 0;
-
-			if (!compress_lzma_7z(uncompressed_data, uncompressed_size_get(), c1_data, c1_size, lzma_algo, lzma_dictsize, lzma_fastbytes)) {
-				c1_data = 0;
-			}
-
-			if (got(c0_data, c0_size, c0_met, c1_data, c1_size, c1_met, true, standard, level.level == shrink_none)) {
-				c0_data = c1_data;
-				c0_size = c1_size;
-				c0_ver = c1_ver;
-				c0_met = c1_met;
-				c0_fla = c1_fla;
-				modify = true;
-			} else {
-				c1_data = 0;
-			}
-		}
-
-#if USE_BZIP2
-		if (level.level != shrink_fast && !standard) {
-			unsigned bzip2_level;
-			unsigned bzip2_workfactor;
-
-			switch (level.level) {
-			case shrink_normal :
-				bzip2_level = 6;
-				bzip2_workfactor = 30;
-				break;
-			case shrink_extra :
-				bzip2_level = 9;
-				bzip2_workfactor = 60;
-				break;
-			case shrink_insane :
-				bzip2_level = 9;
-				bzip2_workfactor = 120;
-				break;
-			default :
-				assert(0);
-			}
-
-			// compress with bzip2
-			c1_data = data_alloc(uncompressed_size_get());
-			c1_size = uncompressed_size_get();
-			c1_ver = 20;
-			c1_met = ZIP_METHOD_BZIP2;
-			c1_fla = 0;
-
-			if (!compress_bzip2(uncompressed_data, uncompressed_size_get(), c1_data, c1_size, bzip2_level, bzip2_workfactor)) {
-				c1_data = 0;
-			}
-
-			if (got(c0_data, c0_size, c0_met, c1_data, c1_size, c1_met, true, standard, level.level == shrink_none)) {
-				c0_data = c1_data;
-				c0_size = c1_size;
-				c0_ver = c1_ver;
-				c0_met = c1_met;
-				c0_fla = c1_fla;
-				modify = true;
-			} else {
-				c1_data = 0;
-			}
-		}
-#endif
-
-		// try only for small files or if standard compression is required
-		// otherwise assume that lzma is better
-		if (level.level == shrink_insane && (standard || uncompressed_size_get() <= RETRY_FOR_SMALL_FILES)) {
+		if (level.level == shrink_extra || level.level == shrink_insane) {
 			ZopfliOptions opt_zopfli;
 			unsigned char* zopfli_data;
 			size_t size;
 
 			ZopfliInitOptions(&opt_zopfli);
-			opt_zopfli.numiterations = level.iter > 5 ? level.iter : 5;
+			opt_zopfli.numiterations = zopfli_iterations(level);
 
 			zopfli_data = 0;
 			c1_size = 0;
@@ -277,7 +179,7 @@ bool zip_entry::shrink(bool standard, shrink_t level)
 			c1_data = zopfli_data;
 			c1_size = size;
 
-			if (got(c0_data, c0_size, c0_met, c1_data, c1_size, c1_met, false, standard, false)) {
+			if (got(c0_data, c0_size, c0_met, c1_data, c1_size, c1_met, false, false)) {
 				c0_data = c1_data;
 				c0_size = c1_size;
 				c0_ver = c1_ver;
@@ -289,76 +191,20 @@ bool zip_entry::shrink(bool standard, shrink_t level)
 			}
 		}
 
-		// try only for small files or if standard compression is required
-		// otherwise assume that lzma is better
-		if (level.level == shrink_extra && (standard || uncompressed_size_get() <= RETRY_FOR_SMALL_FILES)) {
-			unsigned sz_passes;
-			unsigned sz_fastbytes;
-
-			switch (level.level) {
-			case shrink_extra :
-				sz_passes = level.iter > 15 ? level.iter : 15;
-				sz_fastbytes = 255;
-				break;
-			default :
-				assert(0);
-			}
-
-			// compress with 7z
-			c1_data = data_alloc(uncompressed_size_get());
-			c1_size = uncompressed_size_get();
-			c1_ver = 20;
-			c1_met = ZIP_METHOD_DEFLATE;
-			c1_fla = ZIP_GEN_FLAGS_DEFLATE_MAXIMUM;
-			if (!compress_deflate_7z(uncompressed_data, uncompressed_size_get(), c1_data, c1_size, sz_passes, sz_fastbytes)) {
-				c1_data = 0;
-			}
-
-			if (got(c0_data, c0_size, c0_met, c1_data, c1_size, c1_met, true, standard, level.level == shrink_none)) {
-				c0_data = c1_data;
-				c0_size = c1_size;
-				c0_ver = c1_ver;
-				c0_met = c1_met;
-				c0_fla = c1_fla;
-				modify = true;
-			} else {
-				c1_data = 0;
-			}
-		}
-
-		// try only for small files or if standard compression is required
-		// otherwise assume that lzma is better
-		if (level.level != shrink_fast && (standard || uncompressed_size_get() <= RETRY_FOR_SMALL_FILES)) {
-			int compression_level;
-
-			switch (level.level) {
-			case shrink_normal :
-				compression_level = 12;
-				break;
-			case shrink_extra :
-				// assume that 7z is better, but does a fast try to cover some corner cases
-				compression_level = 12;
-				break;
-			case shrink_insane :
-				// assume that zopfli is better, but does a fast try to cover some corner cases
-				compression_level = 12;
-				break;
-			default :
-				assert(0);
-			}
-
-			// compress with 7z
+		if (level.level != shrink_fast) {
+			// compress with libdeflate
+			// note that in some case, it is better than zopfli
 			c1_data = data_alloc(uncompressed_size_get());
 			c1_size = uncompressed_size_get();
 			c1_ver = 20;
 			c1_met = ZIP_METHOD_DEFLATE;
 			c1_fla = ZIP_GEN_FLAGS_DEFLATE_MAXIMUM;
 
-			if (!compress_deflate_libdeflate(uncompressed_data, uncompressed_size_get(), c1_data, c1_size, compression_level)) {
+			if (!compress_deflate_libdeflate(uncompressed_data, uncompressed_size_get(), c1_data, c1_size, LIBDEFLATE_LEVEL_MAX)) {
 				c1_data = 0;
 			}
 
-			if (got(c0_data, c0_size, c0_met, c1_data, c1_size, c1_met, true, standard, level.level == shrink_none)) {
+			if (got(c0_data, c0_size, c0_met, c1_data, c1_size, c1_met, true, level.level == shrink_none)) {
 				c0_data = c1_data;
 				c0_size = c1_size;
 				c0_ver = c1_ver;
@@ -382,7 +228,7 @@ bool zip_entry::shrink(bool standard, shrink_t level)
 				c1_data = 0;
 			}
 
-			if (got(c0_data, c0_size, c0_met, c1_data, c1_size, c1_met, true, standard, level.level == shrink_none)) {
+			if (got(c0_data, c0_size, c0_met, c1_data, c1_size, c1_met, true, level.level == shrink_none)) {
 				c0_data = c1_data;
 				c0_size = c1_size;
 				c0_ver = c1_ver;
@@ -396,7 +242,7 @@ bool zip_entry::shrink(bool standard, shrink_t level)
 	}
 
 	// store
-	if (got(c0_data, c0_size, c0_met, uncompressed_data, uncompressed_size_get(), ZIP_METHOD_STORE, true, standard, level.level == shrink_none)) {
+	if (got(c0_data, c0_size, c0_met, uncompressed_data, uncompressed_size_get(), ZIP_METHOD_STORE, true, level.level == shrink_none)) {
 		c0_data = uncompressed_data;
 		c0_size = uncompressed_size_get();
 		c0_ver = 10;
@@ -424,7 +270,7 @@ void zip::test() const
 		i->test();
 }
 
-void zip::shrink(bool standard, shrink_t level)
+void zip::shrink(shrink_t level)
 {
 	assert(flag.read);
 
@@ -436,7 +282,7 @@ void zip::shrink(bool standard, shrink_t level)
 	info.zipfile_comment_length = 0;
 
 	for (iterator i = begin(); i != end(); ++i)
-		if (i->shrink(standard, level))
+		if (i->shrink(level))
 			flag.modify = true;
 }
 

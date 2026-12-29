@@ -219,11 +219,6 @@ bool compress_rfc1950_libdeflate(const unsigned char* in_data, unsigned in_size,
 }
 
 #if USE_BZIP2
-bool compress_bzip2(const unsigned char* in_data, unsigned in_size, unsigned char* out_data, unsigned& out_size, int blocksize, int workfactor)
-{
-	return BZ2_bzBuffToBuffCompress((char*)out_data, &out_size, (char*)(in_data), in_size, blocksize, 0, workfactor) == BZ_OK;
-}
-
 bool decompress_bzip2(const unsigned char* in_data, unsigned in_size, unsigned char* out_data, unsigned out_size)
 {
 	unsigned size = out_size;
@@ -238,18 +233,25 @@ bool decompress_bzip2(const unsigned char* in_data, unsigned in_size, unsigned c
 }
 #endif
 
+unsigned zopfli_iterations(shrink_t level)
+{
+	unsigned min = level.level == shrink_insane ? 15 : 5;
+
+	return level.iter > min ? level.iter : min;
+}
+
 bool compress_zlib(shrink_t level, unsigned char* out_data, unsigned& out_size, const unsigned char* in_data, unsigned in_size)
 {
 	/* if no compressor succeeds, the output is not set */
 	bool done = false;
 
-	if (level.level == shrink_insane) {
+	if (level.level == shrink_extra || level.level == shrink_insane) {
 		ZopfliOptions opt_zopfli;
 		unsigned char* data;
 		size_t size;
 
 		ZopfliInitOptions(&opt_zopfli);
-		opt_zopfli.numiterations = level.iter > 5 ? level.iter : 5;
+		opt_zopfli.numiterations = zopfli_iterations(level);
 
 		size = 0;
 		data = 0;
@@ -265,64 +267,15 @@ bool compress_zlib(shrink_t level, unsigned char* out_data, unsigned& out_size, 
 		free(data);
 	}
 
-	if (level.level == shrink_extra) {
-		unsigned sz_passes;
-		unsigned sz_fastbytes;
-		unsigned char* data;
-		unsigned size;
-
-		switch (level.level) {
-		case shrink_extra :
-			sz_passes = level.iter > 15 ? level.iter : 15;
-			if (sz_passes > 255)
-				sz_passes = 255;
-			sz_fastbytes = 255;
-			break;
-		default :
-			assert(0);
-		}
-
-		size = out_size;
-		data = data_alloc(size);
-
-		if (compress_rfc1950_7z(in_data, in_size, data, size, sz_passes, sz_fastbytes)) {
-			memcpy(out_data, data, size);
-			out_size = size;
-			done = true;
-		}
-
-		data_free(data);
-
-		/* 7z doesn't support big sizes, in such case continue with libdeflate */
-		if (done)
-			return true;
-	}
-
+	// note that in some case, libdeflate is better than zopfli
 	if (level.level == shrink_normal || level.level == shrink_extra || level.level == shrink_insane) {
-		int compression_level;
 		unsigned char* data;
 		unsigned size;
-
-		switch (level.level) {
-		case shrink_normal :
-			compression_level = 12;
-			break;
-		case shrink_extra :
-			// assume that 7z is better, but does a fast try to cover some corner cases
-			compression_level = 12;
-			break;
-		case shrink_insane :
-			// assume that zopfli is better, but does a fast try to cover some corner cases
-			compression_level = 12;
-			break;
-		default :
-			assert(0);
-		}
 
 		size = out_size;
 		data = data_alloc(size);
 
-		if (compress_rfc1950_libdeflate(in_data, in_size, data, size, compression_level)) {
+		if (compress_rfc1950_libdeflate(in_data, in_size, data, size, LIBDEFLATE_LEVEL_MAX)) {
 			memcpy(out_data, data, size);
 			out_size = size;
 			done = true;
@@ -365,13 +318,13 @@ bool compress_deflate(shrink_t level, unsigned char* out_data, unsigned& out_siz
 	/* if no compressor succeeds, the output is not set */
 	bool done = false;
 
-	if (level.level == shrink_insane) {
+	if (level.level == shrink_extra || level.level == shrink_insane) {
 		ZopfliOptions opt_zopfli;
 		unsigned char* data;
 		size_t size;
 
 		ZopfliInitOptions(&opt_zopfli);
-		opt_zopfli.numiterations = level.iter > 5 ? level.iter : 5;
+		opt_zopfli.numiterations = zopfli_iterations(level);
 
 		size = 0;
 		data = 0;
@@ -387,31 +340,15 @@ bool compress_deflate(shrink_t level, unsigned char* out_data, unsigned& out_siz
 		free(data);
 	}
 
-	// note that in some case, 7z is better than zopfli
+	// note that in some case, libdeflate is better than zopfli
 	if (level.level == shrink_normal || level.level == shrink_extra || level.level == shrink_insane) {
-		int compression_level;
 		unsigned char* data;
 		unsigned size;
-
-		switch (level.level) {
-		case shrink_normal :
-			compression_level = 6;
-			break;
-		case shrink_extra :
-			compression_level = 12;
-			break;
-		case shrink_insane :
-			// assume that zopfli is better, but does a fast try to cover some corner cases
-			compression_level = 12;
-			break;
-		default :
-			assert(0);
-		}
 
 		size = out_size;
 		data = data_alloc(size);
 
-		if (compress_deflate_libdeflate(in_data, in_size, data, size, compression_level)) {
+		if (compress_deflate_libdeflate(in_data, in_size, data, size, LIBDEFLATE_LEVEL_MAX)) {
 			memcpy(out_data, data, size);
 			out_size = size;
 			done = true;

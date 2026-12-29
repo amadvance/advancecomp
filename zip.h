@@ -246,7 +246,7 @@ public:
 	void time_set(time_t tod);
 
 #ifdef USE_COMPRESS
-	bool shrink(bool standard, shrink_t level);
+	bool shrink(shrink_t level);
 #endif
 
 	void test() const;
@@ -315,7 +315,7 @@ public:
 	iterator insert_uncompressed(const std::string& Aname, const unsigned char* data, unsigned size, unsigned crc, time_t tod, bool is_text);
 
 #ifdef USE_COMPRESS
-	void shrink(bool standard, shrink_t level);
+	void shrink(shrink_t level);
 #endif
 
 	void test() const;

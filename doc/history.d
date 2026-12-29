@@ -12,6 +12,13 @@ AdvanceCOMP Version 3.0 2027/01
 	) Added a new advdef --keep-timestamp option [squeeze69].
 	) Added support for grayscale PNG images, with and without
 		alpha [Wolf].
+	) Removed the old 7z library. The -3 option now uses zopfli with 5
+		iterations, and the -4 option uses zopfli with 15 iterations,
+		instead of 5. They compress more, but they are slower.
+	) Removed the experimental -N option of advzip. The archives created
+		with it can be converted with the version 2.6, recompressing
+		them without the -N option.
+	) Use the maximum compression level of libdeflate also for .gz files.
 	) Update libdeflate to 1.27.
 	) Update zopfli to 1.0.3 and to its most recent commit ccf9f05.
 	) Fixed a misaligned memory access in zopfli.

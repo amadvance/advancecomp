@@ -28,7 +28,7 @@ Description
 	* Use the MNG Move feature to compress video clips with
 		a scrolling background (option -s).
 	* Reduce the color depth to 8 bit (option -r).
-	* Use the 7zip Deflate implementation.
+	* Use the libdeflate and zopfli Deflate implementations.
 
 Commands
 	-l, --list FILES...
@@ -71,23 +71,25 @@ Options
 		This is the default level of compression.
 
 	-3, --shrink-extra
-		Set the compression level to "extra" using the 7z
-		compressor.
-		You can define the compressor iterations with
+		Set the compression level to "extra" using the zopfli
+		compressor with 5 iterations.
+		It's a lot slower than -2.
+		You can increase the number of iterations with
 		the -i, --iter option.
 
 	-4, --shrink-insane
 		Set the compression level to "insane" using the zopfli
-		compressor.
-		You can define the compressor iterations with
+		compressor with 15 iterations.
+		You can increase the number of iterations with
 		the -i, --iter option.
 
 	-i, --iter N
-		Define an additional numer of iterations for the 7z and zopfli
-		compressors for modes -3 and -4.
+		Set the number of iterations of the zopfli compressor
+		for the levels -3 and -4. Values lower than the
+		default of the level, 5 for -3 and 15 for -4, are ignored.
 		More iterations usually give a better compression, but may
 		require a lot more time.
-		Try for example with 10, 15, 20, and so on.
+		Try for example with 20, 30, 50, and so on.
 
 	-s, --scroll HxV
 		The "-s HxV" option specifies the size of the pattern

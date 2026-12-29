@@ -29,7 +29,7 @@
 
 using namespace std;
 
-void rezip_single(const string& file, unsigned long long& total_0, unsigned long long& total_1, bool quiet, bool standard, shrink_t level, bool keep_file_time)
+void rezip_single(const string& file, unsigned long long& total_0, unsigned long long& total_1, bool quiet, shrink_t level, bool keep_file_time)
 {
 	zip z(file);
 
@@ -48,7 +48,7 @@ void rezip_single(const string& file, unsigned long long& total_0, unsigned long
 		z.open();
 		z.load();
 
-		z.shrink(standard, level);
+		z.shrink(level);
 
 		z.save();
 
@@ -76,13 +76,13 @@ void rezip_single(const string& file, unsigned long long& total_0, unsigned long
 	total_1 += size_1;
 }
 
-void rezip_all(int argc, char* argv[], bool quiet, bool standard, shrink_t level, bool keep_file_time)
+void rezip_all(int argc, char* argv[], bool quiet, shrink_t level, bool keep_file_time)
 {
 	unsigned long long total_0 = 0;
 	unsigned long long total_1 = 0;
 
 	for (int i = 0; i < argc; ++i)
-		rezip_single(argv[i], total_0, total_1, quiet, standard, level, keep_file_time);
+		rezip_single(argv[i], total_0, total_1, quiet, level, keep_file_time);
 
 	if (!quiet) {
 		cout << setw(12) << total_0 << setw(12) << total_1 << " ";
@@ -393,7 +393,7 @@ void extract_all(int argc, char* argv[], bool quiet)
  * \param file Path of the file or directory to read.
  * \param common Name to store in the archive. If empty, the content of the directory is stored without any prefix.
  */
-void add_single(zip& z, const string& file, const string& common, bool quiet, bool standard, shrink_t level)
+void add_single(zip& z, const string& file, const string& common, bool quiet, shrink_t level)
 {
 	struct stat st;
 
@@ -422,7 +422,7 @@ void add_single(zip& z, const string& file, const string& common, bool quiet, bo
 				if (name == "." || name == "..")
 					continue;
 
-				add_single(z, file_prefix + name, common_prefix + name, quiet, standard, level);
+				add_single(z, file_prefix + name, common_prefix + name, quiet, level);
 			}
 		} catch (...) {
 			closedir(d);
@@ -452,7 +452,7 @@ void add_single(zip& z, const string& file, const string& common, bool quiet, bo
 			zip::iterator i = z.insert_uncompressed(common, data, st.st_size, crc32(0, (unsigned char*)data, st.st_size), st.st_mtime, false);
 
 			if (level.level != shrink_none)
-				i->shrink(standard, level);
+				i->shrink(level);
 		} catch (...) {
 			operator delete(data);
 			throw;
@@ -462,7 +462,7 @@ void add_single(zip& z, const string& file, const string& common, bool quiet, bo
 	}
 }
 
-void add_all(int argc, char* argv[], bool quiet, bool standard, shrink_t level)
+void add_all(int argc, char* argv[], bool quiet, shrink_t level)
 {
 	if (argc < 1)
 		throw error() << "No archive specified";
@@ -491,7 +491,7 @@ void add_all(int argc, char* argv[], bool quiet, bool standard, shrink_t level)
 		if (common == "." || common == "..")
 			common = "";
 
-		add_single(z, file, common, quiet, standard, level);
+		add_single(z, file, common, quiet, level);
 	}
 
 	z.save();
@@ -507,7 +507,6 @@ struct option long_options[] = {
 	{ "list", 0, 0, 'l' },
 	{ "list-crc", 0, 0, 'L' },
 
-	{ "not-zip", 0, 0, 'N' },
 	{ "pedantic", 0, 0, 'p' },
 	{ "keep-file-time", 0, 0, 'k' },
 
@@ -526,7 +525,7 @@ struct option long_options[] = {
 };
 #endif
 
-#define OPTIONS "axztlLNpk01234i:qhV"
+#define OPTIONS "axztlLpk01234i:qhV"
 
 void version()
 {
@@ -550,7 +549,7 @@ void usage()
 	cout << "  " SWITCH_GETOPT_LONG("-0, --shrink-store  ", "-0") "  Don't compress" << endl;
 	cout << "  " SWITCH_GETOPT_LONG("-1, --shrink-fast   ", "-1") "  Compress fast (zlib)" << endl;
 	cout << "  " SWITCH_GETOPT_LONG("-2, --shrink-normal ", "-2") "  Compress normal (libdeflate)" << endl;
-	cout << "  " SWITCH_GETOPT_LONG("-3, --shrink-extra  ", "-3") "  Compress extra (7z)" << endl;
+	cout << "  " SWITCH_GETOPT_LONG("-3, --shrink-extra  ", "-3") "  Compress extra (zopfli)" << endl;
 	cout << "  " SWITCH_GETOPT_LONG("-4, --shrink-insane ", "-4") "  Compress extreme (zopfli)" << endl;
 	cout << "  " SWITCH_GETOPT_LONG("-i N, --iter=N      ", "-i") "  Compress iterations" << endl;
 	cout << "  " SWITCH_GETOPT_LONG("-k, --keep-file-time", "-k") "  REZIP! Don't alter zip time" << endl;
@@ -565,7 +564,6 @@ void process(int argc, char* argv[])
 		cmd_unset, cmd_add, cmd_extract, cmd_recompress, cmd_test, cmd_list
 	} cmd = cmd_unset;
 	bool quiet = false;
-	bool notzip = false;
 	bool pedantic = false;
 	bool crc = false;
 	bool keep_file_time = false;
@@ -621,9 +619,6 @@ void process(int argc, char* argv[])
 				throw error() << "Too many commands";
 			cmd = cmd_list;
 			break;
-		case 'N' :
-			notzip = true;
-			break;
 		case 'p' :
 			pedantic = true;
 			break;
@@ -671,13 +666,13 @@ void process(int argc, char* argv[])
 
 	switch (cmd) {
 	case cmd_recompress :
-		rezip_all(argc - optind, argv + optind, quiet, !notzip, level, keep_file_time);
+		rezip_all(argc - optind, argv + optind, quiet, level, keep_file_time);
 		break;
 	case cmd_extract :
 		extract_all(argc - optind, argv + optind, quiet);
 		break;
 	case cmd_add :
-		add_all(argc - optind, argv + optind, quiet, !notzip, level);
+		add_all(argc - optind, argv + optind, quiet, level);
 		break;
 	case cmd_test :
 		test_all(argc - optind, argv + optind, quiet);

@@ -49,9 +49,9 @@ AC_CHECK_MEMBERS([struct stat.st_mtim])
 
 AC_ARG_ENABLE(
 	bzip2,
-	[  --enable-bzip2       Use the bzip2 compression],
-	AC_DEFINE(USE_BZIP2,1,[Use the bzip2 compression])
-	AC_CHECK_LIB([bz2], [BZ2_bzBuffToBuffCompress], [], [AC_MSG_ERROR([the libbz2 library is missing])])
+	[  --enable-bzip2       Support reading of the ZIP bzip2 compression],
+	AC_DEFINE(USE_BZIP2,1,[Support reading of the ZIP bzip2 compression])
+	AC_CHECK_LIB([bz2], [BZ2_bzBuffToBuffDecompress], [], [AC_MSG_ERROR([the libbz2 library is missing])])
 )
 
 dnl Checks for test environment
