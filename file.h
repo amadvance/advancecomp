@@ -81,6 +81,7 @@ void file_move(const std::string& path1, const std::string& path2);
 void file_remove(const std::string& path1);
 void file_mktree(const std::string& path1);
 
+std::string file_follow(const std::string& path);
 FILE* file_temp(const std::string& path, std::string& path_temp);
 void file_replace(const std::string& path_temp, const std::string& path);
 std::string file_randomize(const std::string& path, int n) throw ();

@@ -31,7 +31,7 @@ using namespace std;
 
 void rezip_single(const string& file, unsigned long long& total_0, unsigned long long& total_1, bool quiet, shrink_t level, bool keep_file_time)
 {
-	zip z(file);
+	zip z(file_follow(file));
 
 	unsigned long long size_0;
 	unsigned long long size_1;
@@ -469,7 +469,7 @@ void add_all(int argc, char* argv[], bool quiet, shrink_t level)
 	if (argc < 2)
 		throw error() << "No files specified";
 
-	zip z(argv[0]);
+	zip z(file_follow(argv[0]));
 
 	z.create();
 

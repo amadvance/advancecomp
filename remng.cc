@@ -635,8 +635,10 @@ void convert_mng(const string& path_src, string& path_dst)
 	}
 }
 
-void convert_mng_inplace(const string& path)
+void convert_mng_inplace(const string& file)
 {
+	string path = file_follow(file);
+
 	// temp name of the saved file
 	string path_dst;
 

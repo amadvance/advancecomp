@@ -170,8 +170,9 @@ void convert_f(adv_fz* f_in, adv_fz* f_out)
 	free(rns_ptr);
 }
 
-void convert_inplace(const string& path)
+void convert_inplace(const string& file)
 {
+	string path = file_follow(file);
 	adv_fz* f_in;
 	adv_fz* f_out;
 

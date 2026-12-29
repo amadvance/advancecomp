@@ -49,6 +49,8 @@ AdvanceCOMP Version 3.0 2027/01
 		data. They are now left unchanged.
 	) Fixed all the tools to never replace the original file with a truncated
 		one if the disk is full, and to report the error.
+	) Fixed all the tools to recompress the file pointed to by a symbolic
+		link, instead of replacing the link with a new file.
 	) Keep the permissions, and if possible the owner, of the recompressed
 		files. In Windows keep the access control list.
 	) Fixed the handling of files bigger than 4GB, of ZIP archives with more

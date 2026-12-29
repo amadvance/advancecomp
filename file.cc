@@ -439,6 +439,31 @@ static int file_mode_copy(int fd, const struct stat& st)
 #endif
 
 /**
+ * If the path is a symbolic link, get the path of the file it points to.
+ * It must be called only one time, before reading a file that is going to be replaced,
+ * to replace the same file that was read, and not the link.
+ * Any other path is returned unchanged, also if it doesn't exist.
+ */
+string file_follow(const string& path)
+{
+#if !defined(__WIN32__) && !defined(__MSDOS__)
+	struct stat st;
+
+	if (lstat(path.c_str(), &st) == 0 && S_ISLNK(st.st_mode)) {
+		char* real = realpath(path.c_str(), 0);
+		if (!real)
+			throw error() << "Failed to follow the symbolic link " << path;
+
+		string r = real;
+		free(real);
+		return r;
+	}
+#endif
+
+	return path;
+}
+
+/**
  * Create and open for writing a new temporary file in the same directory of the specified path.
  * An existing file is never opened, and a symbolic link is never followed, because
  * other users may be able to write in the same directory, and the name is predictable.

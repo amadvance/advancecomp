@@ -530,8 +530,9 @@ void convert_gz(adv_fz* f_in, adv_fz* f_out)
 		throw error() << "Error writing";
 }
 
-void convert_inplace(const string& path, bool keep_timestamp)
+void convert_inplace(const string& file, bool keep_timestamp)
 {
+	string path = file_follow(file);
 	adv_fz* f_in;
 	adv_fz* f_out;
 	struct stat st;
