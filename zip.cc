@@ -1132,18 +1132,7 @@ void zip::save()
 		throw error() << "Failed write of " << save_path;
 	}
 
-	// delete the file if exists
-	if (access(path.c_str(), F_OK) == 0) {
-		if (remove(path.c_str()) != 0) {
-			remove(save_path.c_str());
-			throw error() << "Failed delete of " << path;
-		}
-	}
-
-	// rename the new version with the correct name
-	if (::rename(save_path.c_str(), path.c_str()) != 0) {
-		throw error() << "Failed rename of " << save_path << " to " << path;
-	}
+	file_replace(save_path, path);
 }
 
 /**

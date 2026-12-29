@@ -37,7 +37,7 @@ AdvanceCOMP Version 3.0 2027/01
 	) Fixed all the tools to never replace the original file with a truncated
 		one if the disk is full, and to report the error.
 	) Keep the permissions, and if possible the owner, of the recompressed
-		files.
+		files. In Windows keep the access control list.
 	) Build with -O3 if supported by the compiler.
 	) Fixed advzip to not delete archives containing only empty files or
 		directories, and to create them with the -a option [bug #234].

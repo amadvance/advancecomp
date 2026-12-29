@@ -216,16 +216,7 @@ void convert_inplace(const string& path)
 		// prevent external signal
 		sig_auto_lock sal;
 
-		// delete the old file
-		if (remove(path.c_str()) != 0) {
-			remove(path_dst.c_str());
-			throw error() << "Failed delete of " << path;
-		}
-
-		// rename the new version with the correct name
-		if (::rename(path_dst.c_str(), path.c_str()) != 0) {
-			throw error() << "Failed rename of " << path_dst << " to " << path;
-		}
+		file_replace(path_dst, path);
 	}
 }
 

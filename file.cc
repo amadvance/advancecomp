@@ -20,6 +20,10 @@
 
 #include "portable.h"
 
+#if defined(__WIN32__)
+#include <windows.h>
+#endif
+
 #include "file.h"
 
 #include <zlib.h>
@@ -427,6 +431,40 @@ FILE* file_temp(const string& path, string& path_temp)
 	}
 
 	throw error() << "Failed creation of a temporary file for " << path;
+}
+
+/**
+ * Replace a file with a temporary one created with file_temp().
+ * If the old file cannot be replaced it's kept, and the temporary one is removed.
+ * \param path_temp Path of the temporary file, already closed.
+ * \param path Path of the file to replace. It may not exist.
+ */
+void file_replace(const string& path_temp, const string& path)
+{
+	if (access(path.c_str(), F_OK) == 0) {
+#if defined(__WIN32__)
+		// keeps the access control list and the attributes of the old file
+		if (ReplaceFileA(path.c_str(), path_temp.c_str(), 0, 0, 0, 0))
+			return;
+
+		// it may fail after having already removed the old file, and then the temporary one is the only copy
+		if (access(path.c_str(), F_OK) == 0) {
+			remove(path_temp.c_str());
+			throw error() << "Failed replace of " << path;
+		}
+#else
+		// delete the old file
+		if (remove(path.c_str()) != 0) {
+			remove(path_temp.c_str());
+			throw error() << "Failed delete of " << path;
+		}
+#endif
+	}
+
+	// rename the new version with the correct name
+	if (rename(path_temp.c_str(), path.c_str()) != 0) {
+		throw error() << "Failed rename of " << path_temp << " to " << path;
+	}
 }
 
 /**
