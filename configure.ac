@@ -44,7 +44,7 @@ AC_CHECK_CC_OPT([-O3], [CFLAGS="$CFLAGS -O3"], [])
 AC_CHECK_CXX_OPT([-O3], [CXXFLAGS="$CXXFLAGS -O3"], [])
 
 dnl Checks for library functions.
-AC_CHECK_FUNCS([getopt getopt_long snprintf vsnprintf utimensat])
+AC_CHECK_FUNCS([getopt getopt_long snprintf vsnprintf utimensat fchmod fchown])
 AC_CHECK_MEMBERS([struct stat.st_mtim])
 
 AC_ARG_ENABLE(

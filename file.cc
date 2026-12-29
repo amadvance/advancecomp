@@ -336,10 +336,39 @@ string file_randomize(const string& path, int n) throw ()
 	return os.str();
 }
 
+#if HAVE_FCHMOD && HAVE_FCHOWN && !defined(__MSDOS__)
+#define USE_FILE_MODE 1
+#endif
+
+#if USE_FILE_MODE
+/**
+ * Give to an open file the owner and the permissions of another one.
+ * The new file is never accessible by more users than the other one.
+ * \return 0 on success.
+ */
+static int file_mode_copy(int fd, const struct stat& st)
+{
+	// not the setuid, setgid and sticky bits
+	mode_t mode = st.st_mode & (S_IRWXU | S_IRWXG | S_IRWXO);
+
+	// usually only root can change the owner, but any user can change the group to another of its own
+	if (fchown(fd, st.st_uid, st.st_gid) != 0
+		&& fchown(fd, (uid_t)-1, st.st_gid) != 0) {
+		// the group is a different one, so allow it only what is allowed to everyone
+		mode &= ~S_IRWXG | ((mode & S_IRWXO) << 3);
+	}
+
+	// after changing the owner, because it can reset the mode
+	return fchmod(fd, mode);
+}
+#endif
+
 /**
  * Create and open for writing a new temporary file in the same directory of the specified path.
  * An existing file is never opened, and a symbolic link is never followed, because
  * other users may be able to write in the same directory, and the name is predictable.
+ * If the file to replace exists, the temporary one gets the same owner and permissions
+ * before writing any data.
  * \param path Path of the file that the temporary one is going to replace.
  * \param path_temp Where to put the path of the temporary file.
  * \return The opened file.
@@ -351,6 +380,19 @@ FILE* file_temp(const string& path, string& path_temp)
 	flags |= O_BINARY;
 #endif
 
+	// without a file to replace use the same permissions of fopen()
+	mode_t mode = 0666;
+
+#if USE_FILE_MODE
+	struct stat st;
+	if (stat(path.c_str(), &st) == 0) {
+		mode = 0600;
+	} else {
+		if (errno != ENOENT)
+			throw error() << "Failed stat file " << path;
+	}
+#endif
+
 	for (unsigned i = 0; i < 1000; ++i) {
 		ostringstream os;
 
@@ -358,13 +400,20 @@ FILE* file_temp(const string& path, string& path_temp)
 		if (i)
 			os << "." << i;
 
-		// same permissions of fopen()
-		int fd = open(os.str().c_str(), flags, 0666);
+		int fd = open(os.str().c_str(), flags, mode);
 		if (fd < 0) {
 			if (errno == EEXIST)
 				continue;
 			throw error() << "Failed open for writing " << os.str();
 		}
+
+#if USE_FILE_MODE
+		if (mode == 0600 && file_mode_copy(fd, st) != 0) {
+			close(fd);
+			remove(os.str().c_str());
+			throw error() << "Failed setting the permissions of " << os.str();
+		}
+#endif
 
 		FILE* f = fdopen(fd, "wb");
 		if (!f) {
