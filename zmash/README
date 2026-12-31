@@ -1,17 +1,21 @@
-C translation of the in-memory level 10 compressor from zmash
+C translation of the in-memory level 4 and 10 compressors from zmash
 https://github.com/ptweezy/zmash
 Commit d9d7f2dbda0d36a934df67d9e6b144bd386f0d90
 Copyright (c) 2026 Parker Loflin. Distributed under the MIT license (COPYING).
 
-The match finder, seven passes over four paths and code length optimizer
+Level 4 uses src/deflate/middle/ with 16 lanes per SIMD vector. The
+scalar fallback runs the same search one lane at a time. Small inputs and
+highly repetitive data use the small/ and repeats.rs algorithms.
+
+The level 10 match finder, seven passes over four paths and code length optimizer
 come from src/deflate/best/. The block encoder implements the subset of
-src/deflate/ used by that level, with a scalar bit writer. The zlib wrapper
+src/deflate/ used by both levels, with a scalar bit writer. The zlib wrapper
 uses AdvanceCOMP's bundled libdeflate for Adler-32.
 
-The path search processes four 32-bit costs together. On x86, GCC and
-Clang select SSE4.1 or SSE2 at runtime, with a scalar fallback on older
-CPUs. ARM builds targeting NEON use it directly. DOS and other targets
+The level 10 path search processes four 32-bit costs together. On x86, GCC and
+Clang select SSE4.1 at runtime, with an SSE2 fallback for level 10.
+ARM builds targeting NEON use it directly. DOS, older CPUs and other targets
 use the scalar code. Define ZMASH_NO_SIMD to force the scalar path.
 
-See zmash.h for the two buffer-to-buffer entry points. Each call allocates
+See zmash.h for the buffer-to-buffer entry points. Each call allocates
 its own workspace and releases it before returning.

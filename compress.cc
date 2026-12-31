@@ -239,6 +239,20 @@ unsigned zopfli_iterations(shrink_t level)
 	return level.iter > 15 ? level.iter : 15;
 }
 
+static bool compress_fast(bool zlib_format, unsigned char* out_data, unsigned& out_size, const unsigned char* in_data, unsigned in_size)
+{
+	size_t size = out_size;
+	zmash_result result = zlib_format
+		? zmash4_zlib(in_data, in_size, out_data, &size)
+		: zmash4_deflate(in_data, in_size, out_data, &size);
+	if (result == ZMASH_NO_MEMORY)
+		throw std::bad_alloc();
+	if (result != ZMASH_OK)
+		return false;
+	out_size = size;
+	return true;
+}
+
 static bool compress_extra(bool zlib_format, unsigned char* out_data, unsigned& out_size, const unsigned char* in_data, unsigned in_size)
 {
 	// Give libdeflate the full buffer. It can need more space than its final size.
@@ -270,6 +284,9 @@ bool compress_zlib(shrink_t level, unsigned char* out_data, unsigned& out_size, 
 {
 	/* if no compressor succeeds, the output is not set */
 	bool done = false;
+
+	if (level.level == shrink_fast)
+		return compress_fast(true, out_data, out_size, in_data, in_size);
 
 	if (level.level == shrink_extra)
 		return compress_extra(true, out_data, out_size, in_data, in_size);
@@ -313,24 +330,14 @@ bool compress_zlib(shrink_t level, unsigned char* out_data, unsigned& out_size, 
 		data_free(data);
 	}
 
-	if (level.level == shrink_none || level.level == shrink_fast) {
-		int libz_level;
+	if (level.level == shrink_none) {
 		unsigned char* data;
 		unsigned size;
-
-		switch (level.level) {
-		case shrink_none :
-			libz_level = Z_NO_COMPRESSION;
-			break;
-		default :
-			libz_level = Z_BEST_COMPRESSION;
-			break;
-		}
 
 		size = out_size;
 		data = data_alloc(size);
 
-		if (compress_rfc1950_zlib(in_data, in_size, data, size, libz_level, Z_DEFAULT_STRATEGY, MAX_MEM_LEVEL)) {
+		if (compress_rfc1950_zlib(in_data, in_size, data, size, Z_NO_COMPRESSION, Z_DEFAULT_STRATEGY, MAX_MEM_LEVEL)) {
 			memcpy(out_data, data, size);
 			out_size = size;
 			done = true;
@@ -346,6 +353,9 @@ bool compress_deflate(shrink_t level, unsigned char* out_data, unsigned& out_siz
 {
 	/* if no compressor succeeds, the output is not set */
 	bool done = false;
+
+	if (level.level == shrink_fast)
+		return compress_fast(false, out_data, out_size, in_data, in_size);
 
 	if (level.level == shrink_extra)
 		return compress_extra(false, out_data, out_size, in_data, in_size);
@@ -389,24 +399,14 @@ bool compress_deflate(shrink_t level, unsigned char* out_data, unsigned& out_siz
 		data_free(data);
 	}
 
-	if (level.level == shrink_none || level.level == shrink_fast) {
-		int libz_level;
+	if (level.level == shrink_none) {
 		unsigned char* data;
 		unsigned size;
-
-		switch (level.level) {
-		case shrink_none :
-			libz_level = Z_NO_COMPRESSION;
-			break;
-		default :
-			libz_level = Z_BEST_COMPRESSION;
-			break;
-		}
 
 		size = out_size;
 		data = data_alloc(size);
 
-		if (compress_deflate_zlib(in_data, in_size, data, size, libz_level, Z_DEFAULT_STRATEGY, MAX_MEM_LEVEL)) {
+		if (compress_deflate_zlib(in_data, in_size, data, size, Z_NO_COMPRESSION, Z_DEFAULT_STRATEGY, MAX_MEM_LEVEL)) {
 			memcpy(out_data, data, size);
 			out_size = size;
 			done = true;

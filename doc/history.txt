@@ -16,9 +16,10 @@ ADVANCECOMP VERSION 3.0 2027/01
 * Added a new advdef --keep-timestamp option [squeeze69].
 * Added support for grayscale PNG images, with and without
   alpha [Wolf].
-* Removed the old 7z library. The -3 option now uses a C port of
-  zmash level 10. The -4 option uses zopfli with 15 iterations
-  instead of 5. Both levels also try libdeflate at its maximum
+* The -1 and -3 options now use a C port of zmash. Level 4 replaces
+  zlib level 9 for -1, and level 10 replaces the old 7z library
+  for -3. The -4 option now uses zopfli with 15 iterations
+  instead of 5. Both -3 and -4 also try libdeflate at its maximum
   level and keep the smaller result. The -i option now applies
   only to -4.
 * Removed the experimental -N option of advzip. The archives created

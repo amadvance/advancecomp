@@ -62,8 +62,7 @@ Options
 		rewritten also if it's bigger.
 
 	-1, --shrink-fast
-		Set the compression level to "fast" using the zlib
-		compressor.
+		Set the compression level to "fast" using zmash at level 4.
 
 	-2, --shrink-normal
 		Set the compression level to "normal" using the libdeflate

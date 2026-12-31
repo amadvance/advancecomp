@@ -1,4 +1,4 @@
-/* zmash level 10. Copyright (c) 2026 Parker Loflin. MIT, see COPYING. */
+/* zmash levels 4 and 10. Copyright (c) 2026 Parker Loflin. MIT, see COPYING. */
 #ifndef ZMASH_H
 #define ZMASH_H
 
@@ -16,6 +16,12 @@ enum zmash_result {
 
 /* The buffers must not overlap. *size is the capacity on entry and
  * the number of bytes written on success. */
+enum zmash_result zmash4_deflate(const unsigned char* input, size_t len,
+	unsigned char* output, size_t* size);
+enum zmash_result zmash4_zlib(const unsigned char* input, size_t len,
+	unsigned char* output, size_t* size);
+
+/* Level 10. */
 enum zmash_result zmash_deflate(const unsigned char* input, size_t len,
 	unsigned char* output, size_t* size);
 enum zmash_result zmash_zlib(const unsigned char* input, size_t len,

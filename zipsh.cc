@@ -191,55 +191,29 @@ bool zip_entry::shrink(shrink_t level)
 			}
 		}
 
-		if (level.level != shrink_fast) {
-			// The extra level compares zmash and libdeflate in compress_deflate().
-			c1_data = data_alloc(uncompressed_size_get());
-			c1_size = uncompressed_size_get();
-			c1_ver = 20;
-			c1_met = ZIP_METHOD_DEFLATE;
-			c1_fla = ZIP_GEN_FLAGS_DEFLATE_MAXIMUM;
+		// Zopfli was already tried above for the insane level.
+		c1_data = data_alloc(uncompressed_size_get());
+		c1_size = uncompressed_size_get();
+		c1_ver = 20;
+		c1_met = ZIP_METHOD_DEFLATE;
+		c1_fla = ZIP_GEN_FLAGS_DEFLATE_MAXIMUM;
 
-			bool compressed = level.level == shrink_extra
-				? compress_deflate(level, c1_data, c1_size, uncompressed_data, uncompressed_size_get())
-				: compress_deflate_libdeflate(uncompressed_data, uncompressed_size_get(), c1_data, c1_size, LIBDEFLATE_LEVEL_MAX);
-			if (!compressed) {
-				c1_data = 0;
-			}
-
-			if (got(c0_data, c0_size, c0_met, c1_data, c1_size, c1_met, true, level.level == shrink_none)) {
-				c0_data = c1_data;
-				c0_size = c1_size;
-				c0_ver = c1_ver;
-				c0_met = c1_met;
-				c0_fla = c1_fla;
-				modify = true;
-			} else {
-				c1_data = 0;
-			}
+		bool compressed = level.level == shrink_extra || level.level == shrink_fast
+			? compress_deflate(level, c1_data, c1_size, uncompressed_data, uncompressed_size_get())
+			: compress_deflate_libdeflate(uncompressed_data, uncompressed_size_get(), c1_data, c1_size, LIBDEFLATE_LEVEL_MAX);
+		if (!compressed) {
+			c1_data = 0;
 		}
 
-		if (level.level == shrink_fast) {
-			// compress with zlib Z_BEST_COMPRESSION/Z_DEFAULT_STRATEGY/MAX_MEM_LEVEL
-			c1_data = data_alloc(uncompressed_size_get());
-			c1_size = uncompressed_size_get();
-			c1_ver = 20;
-			c1_met = ZIP_METHOD_DEFLATE;
-			c1_fla = ZIP_GEN_FLAGS_DEFLATE_MAXIMUM;
-
-			if (!compress_deflate_zlib(uncompressed_data, uncompressed_size_get(), c1_data, c1_size, Z_BEST_COMPRESSION, Z_DEFAULT_STRATEGY, MAX_MEM_LEVEL)) {
-				c1_data = 0;
-			}
-
-			if (got(c0_data, c0_size, c0_met, c1_data, c1_size, c1_met, true, level.level == shrink_none)) {
-				c0_data = c1_data;
-				c0_size = c1_size;
-				c0_ver = c1_ver;
-				c0_met = c1_met;
-				c0_fla = c1_fla;
-				modify = true;
-			} else {
-				c1_data = 0;
-			}
+		if (got(c0_data, c0_size, c0_met, c1_data, c1_size, c1_met, true, level.level == shrink_none)) {
+			c0_data = c1_data;
+			c0_size = c1_size;
+			c0_ver = c1_ver;
+			c0_met = c1_met;
+			c0_fla = c1_fla;
+			modify = true;
+		} else {
+			c1_data = 0;
 		}
 	}
 

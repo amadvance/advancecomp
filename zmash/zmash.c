@@ -2,69 +2,22 @@
  * zmash level 10, translated from Rust for AdvanceCOMP.
  * Copyright (c) 2026 Parker Loflin. MIT license, see COPYING.
  */
-#include "zmash.h"
-#include "../libdeflate/libdeflate.h"
-
-#include <stdint.h>
-#include <stdlib.h>
-#include <string.h>
-
-/* As in scroll.cc, DOS cannot be assumed to save the SSE registers. */
-#if !defined(ZMASH_NO_SIMD)
-#if (defined(__i386__) || defined(__x86_64__)) && !defined(__DJGPP__) \
-	&& (defined(__clang__) || __GNUC__ > 4 || (__GNUC__ == 4 && __GNUC_MINOR__ >= 9))
-#define ZMASH_X86 1
-#include <smmintrin.h>
-#elif defined(__ARM_NEON) || defined(__ARM_NEON__)
-#define ZMASH_NEON 1
-#include <arm_neon.h>
-#endif
-#endif
+#include "block.h"
 
 enum {
-	WINDOW = 32768, MIN_MATCH = 3, MAX_MATCH = 258,
-	EOB = 256, LENGTHS = 257, OFFSETS = 288, SYMBOLS = 320,
 	REGION = 1 << 20, OPTIONS = 8 * REGION, BLOCKS = 2048,
 	WAYS = 4, PASSES = 6, PLACES = 512, LEVELS = 6,
 	SYMBOL = 9, COST = 14, LITERAL = 30
 };
 
-typedef uint32_t Counts[SYMBOLS];
 typedef uint32_t Row[WAYS];
-
-struct match {
-	uint32_t start;
-	uint16_t length, distance;
-};
-
-struct header {
-	unsigned litlens, offsets, precodes, count;
-	uint8_t lens[19];
-	struct {
-		uint8_t symbol, extra;
-	} tokens[SYMBOLS];
-};
-
-struct writer {
-	uint8_t* data;
-	size_t size, capacity;
-	uint32_t bits;
-	unsigned pending;
-	int full;
-};
 
 struct best {
 	void (*find_paths)(struct best*, const uint8_t*, unsigned, unsigned, int);
-	struct writer out;
-	size_t written; /* Input preceding this position has been emitted. */
-	uint8_t fixed[SYMBOLS], extra[SYMBOLS], slot[256];
-	uint8_t lens[SYMBOLS];
-	struct header header;
+	struct encoder enc;
 	uint64_t rows[SYMBOLS - 4 + 1][17];
 	Counts model, known;
 	unsigned known_tries;
-	uint64_t dynamic_size, fixed_size;
-
 	unsigned count;
 	uint32_t ends[BLOCKS];
 	Counts counts[BLOCKS];
@@ -78,177 +31,12 @@ struct best {
 	struct match matches[REGION / MIN_MATCH];
 };
 
-static unsigned min_unsigned(unsigned a, unsigned b)
-{
-	return a < b ? a : b;
-}
-
-/* x is nonzero. */
-static unsigned log2_floor(uint32_t x)
-{
-#if defined(__GNUC__) && __GNUC__ >= 4
-	return 31 - __builtin_clz(x);
-#else
-	unsigned n = 0;
-	while (x >>= 1)
-		++n;
-	return n;
-#endif
-}
-
-static void init_tables(struct best* b)
-{
-	unsigned i;
-	for (i = 0; i < OFFSETS; ++i)
-		b->fixed[i] = i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8;
-	for (i = 0; i < 255; ++i) {
-		unsigned extra = log2_floor(i | 4) - 2;
-		unsigned symbol = LENGTHS + 4 * extra + (i >> extra);
-		b->slot[i] = symbol - LENGTHS;
-		b->extra[symbol] = extra;
-	}
-	b->slot[255] = 28;
-	for (i = 0; i < 32; ++i) {
-		b->fixed[OFFSETS + i] = 5;
-		/* The two reserved symbols also occur in the initial models.
-		 * Upstream stores the bit count in the low six bits. */
-		b->extra[OFFSETS + i] = i < 2 ? 0 : i < 30 ? i / 2 - 1 : 240 & 63;
-	}
-}
-
-/* codes.rs, without smoothing. Each used symbol has a separate run.
- * Group the shares of code space by the top three fractional bits.
- * Shorten the most profitable codes first, breaking ties in reverse
- * symbol order, until the whole code space has been allocated. */
-static unsigned make_code(const uint32_t* counts, unsigned n, unsigned limit, uint8_t* lens)
-{
-	unsigned latest[8] = { 0 }, needs[8] = { 0 };
-	uint16_t before[OFFSETS];
-	uint32_t total = 0;
-	unsigned used = 0, end = 0, shift = 0, space = 0, i;
-
-	memset(lens, 0, n);
-	for (i = 0; i < n; ++i) {
-		total += counts[i];
-		if (counts[i]) {
-			++used;
-			end = i + 1;
-		}
-	}
-	if (n <= 32 && used < 2) {
-		/* Some decoders require at least two codes. */
-		if (end < 2)
-			end = 2;
-		lens[end - 2] = lens[end - 1] = 1;
-		return end;
-	}
-	if (total > (1U << limit)) {
-		unsigned reserve = n <= 32 ? used : n;
-		do {
-			++shift;
-		} while (((total - 1) >> shift) + 1 + reserve > (1U << limit));
-	}
-	for (i = 0; i < end; ++i) {
-		if (counts[i]) {
-			uint32_t share = counts[i] >> shift;
-			unsigned power = log2_floor(share | 1);
-			unsigned step = ((counts[i] * 8) >> (power + shift)) & 7;
-			if (!share)
-				step = 0;
-			lens[i] = power;
-			needs[step] += 1U << power;
-			space += 1U << power;
-			before[i] = latest[step];
-			latest[step] = i + 1;
-		}
-	}
-	unsigned longest = space > 1 ? log2_floor(space - 1) + 1 : 0;
-	unsigned left = (1U << longest) - space;
-	for (i = 0; i < end; ++i) {
-		if (counts[i])
-			lens[i] = longest - lens[i];
-	}
-	/* A further round can shorten a code again if the larger shares
-	 * didn't fit. Doubling a share doubles its price next round. */
-	while (left) {
-		for (unsigned j = 8; j && left; --j) {
-			unsigned step = j - 1;
-			if (!needs[step])
-				continue;
-			for (unsigned k = latest[step]; k && left; k = before[k - 1]) {
-				unsigned share = 1U << (longest - lens[k - 1]);
-				if (share <= left) {
-					left -= share;
-					--lens[k - 1];
-				}
-			}
-		}
-	}
-	return end;
-}
-
-static const uint8_t order[19] = {
-	16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15
-};
-
-static void token(struct header* h, uint32_t* counts, unsigned symbol, unsigned extra)
-{
-	++counts[symbol];
-	h->tokens[h->count].symbol = symbol;
-	h->tokens[h->count++].extra = extra;
-}
-
-/* Run-length encode the two alphabets separately, avoiding a remainder
- * of two when the run could end with a repeat of three instead. */
-static void encode_lengths(struct header* h, uint32_t* counts, const uint8_t* lens, unsigned n)
-{
-	unsigned i = 0;
-	while (i < n) {
-		unsigned start = i, len = lens[i++];
-		while (i < n && lens[i] == len)
-			++i;
-		unsigned left = i - start;
-		if (len) {
-			token(h, counts, len, 0);
-			--left;
-		}
-		while (left >= 3) {
-			unsigned symbol = len ? 16 : left > 10 ? 18 : 17;
-			unsigned most = len ? 6 : left > 10 ? 138 : 10;
-			unsigned take = min_unsigned(left, most) - (left == most + 2);
-			token(h, counts, symbol, take - (symbol == 18 ? 11 : 3));
-			left -= take;
-		}
-		for (unsigned j = 0; j < left; ++j)
-			token(h, counts, len, 0);
-	}
-}
-
 static uint64_t make_header(struct best* b, const uint32_t* model)
 {
-	struct header* h = &b->header;
-	uint32_t counts[19] = { 0 };
-	h->litlens = make_code(model, OFFSETS, 14, b->lens);
-	h->offsets = make_code(model + OFFSETS, 32, 15, b->lens + OFFSETS);
-	h->count = 0;
-	encode_lengths(h, counts, b->lens, h->litlens);
-	encode_lengths(h, counts, b->lens + OFFSETS, h->offsets);
-	make_code(counts, 19, 7, h->lens);
-	h->precodes = 19;
-	while (h->precodes > 4 && !h->lens[order[h->precodes - 1]])
-		--h->precodes;
-	unsigned bits = 14 + 3 * h->precodes + 2 * counts[16] + 3 * counts[17] + 7 * counts[18];
-	for (unsigned i = 0; i < 19; ++i)
-		bits += counts[i] * h->lens[i];
-	return bits;
-}
-
-static uint64_t size_with(const struct best* b, const uint32_t* counts, const uint8_t* lens)
-{
-	uint64_t size = 0;
-	for (unsigned i = 0; i < SYMBOLS; ++i)
-		size += (uint64_t)counts[i] * (lens[i] + b->extra[i]);
-	return size;
+	struct encoder* e = &b->enc;
+	e->header.litlens = zmash_make_code(model, OFFSETS, 14, e->lens);
+	e->header.offsets = zmash_make_code(model + OFFSETS, 32, 15, e->lens + OFFSETS);
+	return zmash_header_size(e);
 }
 
 /* best/lens.rs. Costs are in sixteenths of a bit. The low five bits
@@ -262,7 +50,7 @@ static void find_lengths(struct best* b, const uint32_t* counts, uint32_t* model
 	 * shared by all symbols of an alphabet. */
 	uint64_t change_cost[16], share[2][16];
 	for (unsigned len = 0; len < 16; ++len) {
-		unsigned bits = b->header.lens[len];
+		unsigned bits = b->enc.header.lens[len];
 		change_cost[len] = (bits ? bits : 8) * UNIT + CHANGE;
 		for (unsigned k = 0; k < 2; ++k)
 			share[k][len] = len ? ((prices[k] >> (len - 1)) << 5) + len : 0;
@@ -310,16 +98,16 @@ static void improve(struct best* b, unsigned block, unsigned tries)
 		memcpy(model, counts, sizeof(model));
 		memcpy(b->known, counts, sizeof(model));
 		b->known_tries = tries;
-		b->fixed_size = size_with(b, counts, b->fixed);
-		b->dynamic_size = UINT64_MAX;
+		b->enc.fixed_size = zmash_size_with(&b->enc, counts, b->enc.fixed);
+		b->enc.dynamic_size = UINT64_MAX;
 		for (unsigned left = tries; left; --left) {
 			uint64_t size = make_header(b, model);
-			size += size_with(b, counts, b->lens);
-			if (size < b->dynamic_size) {
-				b->dynamic_size = size;
+			size += zmash_size_with(&b->enc, counts, b->enc.lens);
+			if (size < b->enc.dynamic_size) {
+				b->enc.dynamic_size = size;
 				memcpy(b->model, model, sizeof(model));
 			}
-			if (left == 1 || size - size / 8 > b->fixed_size)
+			if (left == 1 || size - size / 8 > b->enc.fixed_size)
 				break;
 			/* Increase the price if the shares exceeded the code space. */
 			uint32_t sum[2] = { 0, 0 };
@@ -331,18 +119,18 @@ static void improve(struct best* b, unsigned block, unsigned tries)
 		}
 	}
 
-	int dynamic = b->dynamic_size < b->fixed_size;
+	int dynamic = b->enc.dynamic_size < b->enc.fixed_size;
 	unsigned head = dynamic ? make_header(b, b->model) : 0;
 	b->heads[way] = ((head + 3) << COST) | (way << SYMBOL);
 	for (unsigned s = 0; s < SYMBOLS; ++s) {
 		unsigned step = s < EOB ? LITERAL : s < OFFSETS ? 0 : s - OFFSETS;
-		unsigned bits = b->fixed[s];
+		unsigned bits = b->enc.fixed[s];
 		if (dynamic)
-			bits = b->model[s] ? b->lens[s] : bits + 4;
-		b->prices[s][way] = ((bits + b->extra[s]) << COST) | (step << SYMBOL);
+			bits = b->model[s] ? b->enc.lens[s] : bits + 4;
+		b->prices[s][way] = ((bits + b->enc.extra[s]) << COST) | (step << SYMBOL);
 	}
 	for (unsigned i = 0; i < 256; ++i)
-		b->prices[SYMBOLS + i][way] = b->prices[LENGTHS + b->slot[i]][way];
+		b->prices[SYMBOLS + i][way] = b->prices[LENGTHS + b->enc.slot[i]][way];
 }
 
 /* Compare whole words without requiring aligned input. Only count
@@ -426,7 +214,7 @@ static unsigned search_position(struct best* b, const uint8_t* input, size_t at,
 		unsigned after = len + 1;
 		found &= found - 1;
 		for (;;) {
-			unsigned extra = b->extra[LENGTHS + b->slot[len]];
+			unsigned extra = b->enc.extra[LENGTHS + b->enc.slot[len]];
 			unsigned first = len >> extra << extra;
 			unsigned level = log2_floor(len + 1 - first);
 			b->options[count++] = ((len + 1 - (1U << level)) << 23)
@@ -652,32 +440,11 @@ static unsigned walk(struct best* b, const uint8_t* bytes, unsigned at, unsigned
 			m->length = len;
 			m->distance = (b->options[option] & (WINDOW - 1)) + 1;
 			++counts[OFFSETS + symbol];
-			++counts[LENGTHS + b->slot[len - MIN_MATCH]];
+			++counts[LENGTHS + b->enc.slot[len - MIN_MATCH]];
 		}
 		at += len;
 	}
 	return at;
-}
-
-/* Bit writer. A call adds at most 16 bits, least significant bit first. */
-static void put(struct writer* w, uint32_t bits, unsigned n)
-{
-	w->bits |= bits << w->pending;
-	w->pending += n;
-	while (w->pending >= 8) {
-		if (w->size == w->capacity)
-			w->full = 1;
-		else
-			w->data[w->size++] = w->bits & 255;
-		w->bits >>= 8;
-		w->pending -= 8;
-	}
-}
-
-static void align_byte(struct writer* w)
-{
-	if (w->pending)
-		put(w, 0, 8 - w->pending);
 }
 
 /* Generate canonical codes only when writing a block. */
@@ -733,7 +500,7 @@ static void store(struct writer* w, const uint8_t* p, size_t len, int last)
 	while (len) {
 		unsigned n = len > 65535 ? 65535 : len;
 		put(w, last && n == len, 3);
-		align_byte(w);
+		zmash_align_byte(w);
 		put(w, n, 16);
 		put(w, n ^ 65535, 16);
 		if (n > w->capacity - w->size) {
@@ -749,8 +516,8 @@ static void store(struct writer* w, const uint8_t* p, size_t len, int last)
 
 /* block.rs, Stream::write_as. Leave incompressible data pending so
  * adjacent stored blocks share headers, even across region boundaries. */
-static void write_block(struct best* b, const uint8_t* input, size_t size,
-	size_t base, unsigned from, unsigned to, unsigned matches)
+void zmash_write_block(struct encoder* b, const uint8_t* input, size_t size,
+	size_t base, unsigned from, unsigned to, const struct match* list, unsigned matches, unsigned margin)
 {
 	struct writer* w = &b->out;
 	size_t end = base + to;
@@ -761,7 +528,7 @@ static void write_block(struct best* b, const uint8_t* input, size_t size,
 		+ 3 + (dynamic ? b->dynamic_size : b->fixed_size);
 	uint64_t stored = start + stored_size(w->pending, end - b->written, last);
 	uint64_t limit = (uint64_t)end * 8 + (uint64_t)(end >> 16) * 40;
-	if (coded >= stored || (!last && coded > limit)) {
+	if (coded + margin >= stored || (!last && coded > limit)) {
 		if (last)
 			store(w, input + b->written, end - b->written, 1);
 		return;
@@ -778,14 +545,14 @@ static void write_block(struct best* b, const uint8_t* input, size_t size,
 	words(lens + OFFSETS, 32, codes + OFFSETS);
 	unsigned at = from;
 	for (unsigned i = 0; i <= matches; ++i) {
-		unsigned next = i < matches ? b->matches[i].start : to;
+		unsigned next = i < matches ? list[i].start : to;
 		while (at < next) {
 			unsigned s = input[base + at++];
 			put(w, codes[s], lens[s]);
 		}
 		if (i == matches)
 			break;
-		const struct match* m = &b->matches[i];
+		const struct match* m = &list[i];
 		unsigned len = m->length - MIN_MATCH;
 		unsigned offset = m->distance - 1;
 		unsigned extra = log2_floor(offset | 2) - 1;
@@ -854,9 +621,9 @@ static void pass(struct best* b, const uint8_t* input, size_t size,
 		b->ends[b->count] = at;
 		if (last) {
 			improve(b, b->count, 16);
-			write_block(b, input, size, base, from, at, matches);
+			zmash_write_block(&b->enc, input, size, base, from, at, b->matches, matches, 0);
 			b->count = 0;
-			if (b->out.full)
+			if (b->enc.out.full)
 				return;
 		}
 	} while (at < len || (first && b->count < WAYS));
@@ -892,20 +659,20 @@ enum zmash_result zmash_deflate(const unsigned char* input, size_t len,
 	struct best* b = calloc(1, sizeof(*b));
 	if (!b)
 		return ZMASH_NO_MEMORY;
-	b->out.data = output;
-	b->out.capacity = *size;
-	init_tables(b);
+	b->enc.out.data = output;
+	b->enc.out.capacity = *size;
+	zmash_init_tables(&b->enc);
 	select_paths(b);
 	size_t base = 0;
-	while (base < len && !b->out.full) {
+	while (base < len && !b->enc.out.full) {
 		unsigned n = search(b, input, len, base);
 		region(b, input, len, base, n);
 		base += n;
 	}
-	align_byte(&b->out);
-	enum zmash_result result = b->out.full ? ZMASH_NO_SPACE : ZMASH_OK;
+	zmash_align_byte(&b->enc.out);
+	enum zmash_result result = b->enc.out.full ? ZMASH_NO_SPACE : ZMASH_OK;
 	if (result == ZMASH_OK)
-		*size = b->out.size;
+		*size = b->enc.out.size;
 	free(b);
 	return result;
 }

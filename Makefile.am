@@ -16,9 +16,10 @@ libdeflate_SOURCES = \
 libdeflate/deflate_compress.$(OBJEXT): libdeflate/find_min_cost_path_template.h \
 	libdeflate/x86/find_min_cost_path.h libdeflate/arm/find_min_cost_path.h
 
-zmash_SOURCES = zmash/zmash.c
+zmash_SOURCES = zmash/zmash.c zmash/middle.c
 
-zmash/zmash.$(OBJEXT): zmash/zmash.h zmash/paths.h
+zmash/zmash.$(OBJEXT): zmash/zmash.h zmash/block.h zmash/paths.h
+zmash/middle.$(OBJEXT): zmash/zmash.h zmash/block.h zmash/middle_paths.h
 
 zopfli_SOURCES = \
 	zopfli/blocksplitter.c \
@@ -196,6 +197,8 @@ noinst_HEADERS = \
 	libdeflate/libdeflate.h \
 	libdeflate/matchfinder_common.h \
 	libdeflate/zlib_constants.h \
+	zmash/block.h \
+	zmash/middle_paths.h \
 	zmash/paths.h \
 	zmash/zmash.h \
 	zopfli/blocksplitter.h \
@@ -269,6 +272,8 @@ check-local: ./advzip$(EXEEXT) test/test.lst
 	@cp $(srcdir)/test/archive.zip .
 	@chmod u+w archive.zip
 	@echo CRC SIZE > check.lst
+	$(TESTENV) ./advzip$(EXEEXT) -z -1 archive.zip
+	$(TESTENV) ./advzip$(EXEEXT) -t -p archive.zip
 	$(TESTENV) ./advzip$(EXEEXT) -z archive.zip
 	$(TESTENV) ./advzip$(EXEEXT) -L archive.zip >> check.lst
 	$(TESTENV) ./advzip$(EXEEXT) -t -p archive.zip
