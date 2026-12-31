@@ -497,6 +497,10 @@ static double TryOptimizeHuffmanForRle(
   ZopfliCalculateBitLengths(d_counts2, ZOPFLI_NUM_D, 15, d_lengths2);
   PatchDistanceCodesForBuggyDecoders(d_lengths2);
 
+  if (!memcmp(ll_lengths, ll_lengths2, sizeof(ll_lengths2)) &&
+      !memcmp(d_lengths, d_lengths2, sizeof(d_lengths2))) {
+    return treesize + datasize;
+  }
   treesize2 = EncodeTree(ll_lengths2, d_lengths2, 0);
   datasize2 = CalculateBlockSymbolSizeGivenCounts(ll_counts, d_counts,
       ll_lengths2, d_lengths2, lz77, lstart, lend);
