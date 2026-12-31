@@ -13,6 +13,9 @@ libdeflate_SOURCES = \
 	libdeflate/zlib_compress.c \
 	libdeflate/zlib_decompress.c
 
+libdeflate/deflate_compress.$(OBJEXT): libdeflate/find_min_cost_path_template.h \
+	libdeflate/x86/find_min_cost_path.h libdeflate/arm/find_min_cost_path.h
+
 zmash_SOURCES = zmash/zmash.c
 
 zmash/zmash.$(OBJEXT): zmash/zmash.h zmash/paths.h

@@ -3594,6 +3594,13 @@ deflate_min_packed_cost_default(const u32 *length_costs, const u32 *cost_to_end,
 #include "find_min_cost_path_template.h"
 #endif
 
+#ifdef have_min_packed_cost_sse41
+#define FUNCNAME		deflate_find_min_cost_path_sse41
+#define ATTRIBUTES		_target_attribute("sse4.1")
+#define deflate_min_packed_cost	deflate_min_packed_cost_sse41
+#include "find_min_cost_path_template.h"
+#endif
+
 /*
  * Find the minimum-cost path through the graph of possible match/literal
  * choices for this block.  Then make the Huffman codes for it.
@@ -3652,6 +3659,12 @@ deflate_find_min_cost_path(struct libdeflate_compressor *c,
 	if (have_min_packed_cost_simd())
 		cost = deflate_find_min_cost_path_simd(c, block_length,
 						       cache_ptr);
+	else
+#endif
+#ifdef have_min_packed_cost_sse41
+	if (have_min_packed_cost_sse41())
+		cost = deflate_find_min_cost_path_sse41(c, block_length,
+							cache_ptr);
 	else
 #endif
 		cost = deflate_find_min_cost_path_default(c, block_length,

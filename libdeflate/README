@@ -17,5 +17,9 @@ Local changes to the original files:
   vector code. It requires an alignment not supported by the DOS object
   files.
 
+* x86/find_min_cost_path.h and deflate_compress.c: Add an SSE4.1 version
+  of the minimum-cost path search for levels 10 to 12. On x86, use it
+  when AVX2 is unavailable and __builtin_cpu_supports detects SSE4.1.
+
 When updating, replace all the files with the original ones, apply these
 changes again, and update this file and the lists in Makefile.am.

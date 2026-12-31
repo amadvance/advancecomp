@@ -1,5 +1,5 @@
 /*
- * x86/find_min_cost_path.h - AVX2 implementation of deflate_min_packed_cost
+ * x86/find_min_cost_path.h - AVX2 and SSE4.1 versions of deflate_min_packed_cost
  *
  * Copyright 2026 Google LLC
  *
@@ -103,6 +103,53 @@ deflate_min_packed_cost_avx2(const u32 *length_costs, const u32 *cost_to_end,
 }
 #define deflate_min_packed_cost_simd	deflate_min_packed_cost_avx2
 #define have_min_packed_cost_simd()	HAVE_AVX2(get_x86_cpu_features())
+
+#if GCC_PREREQ(4, 9) || __has_builtin(__builtin_cpu_supports)
+
+static forceinline _target_attribute("sse4.1") __m128i
+deflate_packed_costs_sse41(const u32 *length_costs, const u32 *cost_to_end,
+			   size_t len)
+{
+	return _mm_add_epi32(
+		_mm_loadu_si128((const __m128i *)&length_costs[len]),
+		_mm_loadu_si128((const __m128i *)&cost_to_end[len]));
+}
+
+/* As above, with four packed (cost, length) values per vector. */
+static forceinline _target_attribute("sse4.1") u32
+deflate_min_packed_cost_sse41(const u32 *length_costs, const u32 *cost_to_end,
+			      size_t len, const size_t max_len)
+{
+	static const u32 _aligned_attribute(32) tail_masks[7] = {
+		0, 0, 0, 0, ~0U, ~0U, ~0U,
+	};
+	__m128i best, cost;
+
+	STATIC_ASSERT(COST_SIMD_PADDING >= 3);
+
+	best = deflate_packed_costs_sse41(length_costs, cost_to_end, len);
+	if (likely(len + 3 >= max_len)) {
+		/* Mask out up to three entries read from the padding. */
+		best = _mm_or_si128(best, _mm_loadu_si128(
+			(const __m128i *)&tail_masks[len + 3 - max_len]));
+	} else {
+		/* The last vector may overlap the preceding one. */
+		for (len += 4; len + 3 < max_len; len += 4) {
+			cost = deflate_packed_costs_sse41(length_costs,
+							  cost_to_end, len);
+			best = _mm_min_epu32(best, cost);
+		}
+		cost = deflate_packed_costs_sse41(length_costs, cost_to_end,
+						  max_len - 3);
+		best = _mm_min_epu32(best, cost);
+	}
+	best = _mm_min_epu32(best, _mm_shuffle_epi32(best, 0x31));
+	best = _mm_min_epu32(best, _mm_shuffle_epi32(best, 0x02));
+	return _mm_cvtsi128_si32(best);
+}
+#define have_min_packed_cost_sse41()	__builtin_cpu_supports("sse4.1")
+
+#endif /* __builtin_cpu_supports */
 
 #endif /* defined(__GNUC__) || defined(__clang__) || defined(_MSC_VER) */
 
