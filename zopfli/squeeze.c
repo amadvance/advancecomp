@@ -29,6 +29,10 @@ Author: jyrki.alakuijala@gmail.com (Jyrki Alakuijala)
 #include "tree.h"
 #include "util.h"
 
+#ifdef ZOPFLI_SSE2
+#include <emmintrin.h>
+#endif
+
 typedef struct SymbolStats {
   /* The literal and length symbols. */
   size_t litlens[ZOPFLI_NUM_LL];
@@ -143,6 +147,41 @@ typedef struct PathStep {
   unsigned short dist;
 } PathStep;
 
+static inline void UpdateCost(unsigned k, unsigned dist, double cost,
+                              float* costs, PathStep* steps) {
+  if (cost < costs[k]) {
+    costs[k] = cost;
+    steps[k].length = k;
+    steps[k].dist = dist;
+  }
+}
+
+#ifdef ZOPFLI_SSE2
+/* Starting at length 35, aligned groups of eight lengths have the same
+symbol and price. Length 258 has its own symbol and must stay scalar. */
+__attribute__((target("sse2")))
+static unsigned UpdateLongMatches(unsigned k, unsigned limit, unsigned dist,
+                                  const double* prices, float* costs,
+                                  PathStep* steps) {
+  unsigned start = k < 35 ? 35 : 35 + ((k - 35 + 7) & ~7u);
+  unsigned end = limit == ZOPFLI_MAX_MATCH ? limit - 1 : limit;
+  for (; k < start; k++) {
+    UpdateCost(k, dist, prices[ZopfliGetLengthSymbol(k) - 257] + costs[0],
+               costs, steps);
+  }
+  for (; k + 7 <= end; k += 8) {
+    double cost = prices[ZopfliGetLengthSymbol(k) - 257] + costs[0];
+    unsigned i;
+    __m128 old = _mm_max_ps(_mm_loadu_ps(costs + k),
+                            _mm_loadu_ps(costs + k + 4));
+    /* A rounded tie may still improve the cost in double precision. */
+    if (!_mm_movemask_ps(_mm_cmpge_ps(old, _mm_set1_ps((float)cost)))) continue;
+    for (i = k; i < k + 8; i++) UpdateCost(i, dist, cost, costs, steps);
+  }
+  return k;
+}
+#endif
+
 /* Store the shortcut together with the ranges for the next position.
 This preserves the original hash update order on the first pass. */
 static void FindMatches(ZopfliBlockState* s, ZopfliHash* h,
@@ -236,13 +275,18 @@ static void GetBestLengths(ZopfliBlockState* s, const unsigned char* in,
       unsigned limit = matches[r].length + ZOPFLI_MIN_MATCH;
       unsigned dist = matches[r].dist;
       const double* prices = model.match[ZopfliGetDistSymbol(dist)];
+#if defined(ZOPFLI_SSE2)
+      if (limit >= 42 && limit - k >= 15
+#if defined(ZOPFLI_SSE2) && !defined(__SSE2__)
+          && __builtin_cpu_supports("sse2")
+#endif
+      ) {
+        k = UpdateLongMatches(k, limit, dist, prices, costs + j, steps + j);
+      }
+#endif
       for (; k <= limit; k++) {
         double cost = prices[ZopfliGetLengthSymbol(k) - 257] + costs[j];
-        if (cost < costs[j + k]) {
-          costs[j + k] = cost;
-          steps[j + k].length = k;
-          steps[j + k].dist = dist;
-        }
+        UpdateCost(k, dist, cost, costs + j, steps + j);
       }
     }
   }
