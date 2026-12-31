@@ -33,6 +33,10 @@ basic deflate specification values and generic program options.
     (defined(__i386__) || defined(__x86_64__)) && \
     (defined(__clang__) || __GNUC__ * 100 + __GNUC_MINOR__ >= 409)
 #define ZOPFLI_SSE2
+#elif !defined(ZOPFLI_NO_SIMD) && (defined(__ARM_NEON) || defined(__ARM_NEON__)) \
+    && defined(__GNUC__) && defined(__BYTE_ORDER__) && \
+    __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+#define ZOPFLI_NEON
 #endif
 
 /* Minimum and maximum length that can be encoded in deflate. */

@@ -28,6 +28,8 @@ Author: jyrki.alakuijala@gmail.com (Jyrki Alakuijala)
 
 #ifdef ZOPFLI_SSE2
 #include <emmintrin.h>
+#elif defined(ZOPFLI_NEON)
+#include <arm_neon.h>
 #endif
 
 void ZopfliInitLZ77Store(const unsigned char* data, ZopfliLZ77Store* store) {
@@ -323,6 +325,17 @@ static const unsigned char* GetMatch(const unsigned char* scan,
 #else
   if (__builtin_cpu_supports("sse2")) return MatchSSE2(scan, match, end);
 #endif
+#elif defined(ZOPFLI_NEON)
+  while (end - scan >= 16) {
+    uint8x16_t diff = veorq_u8(vld1q_u8(scan), vld1q_u8(match));
+    uint64x2_t halves = vreinterpretq_u64_u8(diff);
+    uint64_t lo = vgetq_lane_u64(halves, 0);
+    uint64_t hi = vgetq_lane_u64(halves, 1);
+    if (lo) return scan + __builtin_ctzll(lo) / 8;
+    if (hi) return scan + 8 + __builtin_ctzll(hi) / 8;
+    scan += 16;
+    match += 16;
+  }
 #endif
   return MatchTail(scan, match, end);
 }
