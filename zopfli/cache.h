@@ -17,50 +17,31 @@ Author: lode.vandevenne@gmail.com (Lode Vandevenne)
 Author: jyrki.alakuijala@gmail.com (Jyrki Alakuijala)
 */
 
-/*
-The cache that speeds up ZopfliFindLongestMatch of lz77.c.
-*/
-
 #ifndef ZOPFLI_CACHE_H_
 #define ZOPFLI_CACHE_H_
 
 #include "util.h"
 
-#ifdef ZOPFLI_LONGEST_MATCH_CACHE
+/* Each new longest match supplies the nearest distance for all lengths
+after the previous match up to and including this one. Encode lengths
+3..258 as 0..255. The first entry contains the number of entries following
+it for this position. Distance zero denotes a literal-only position. */
+typedef struct ZopfliMatch {
+  unsigned short dist;
+  unsigned char length;
+  unsigned char extra;
+} ZopfliMatch;
 
-/*
-Cache used by ZopfliFindLongestMatch to remember previously found length/dist
-values.
-This is needed because the squeeze runs will ask these values multiple times for
-the same position.
-Uses large amounts of memory, since it has to remember the distance belonging
-to every possible shorter-than-the-best length (the so called "sublen" array).
-*/
+#define ZOPFLI_MAX_RANGES (ZOPFLI_MAX_MATCH - ZOPFLI_MIN_MATCH + 1)
+
+/* A sequential stream of ranges, read in the same order on every pass.
+The long repetition shortcut is recorded as a separate entry (0, 1, 0). */
 typedef struct ZopfliLongestMatchCache {
-  unsigned short* length;
-  unsigned short* dist;
-  unsigned char* sublen;
+  ZopfliMatch* matches;
+  size_t capacity;
 } ZopfliLongestMatchCache;
 
-/* Initializes the ZopfliLongestMatchCache. */
 void ZopfliInitCache(size_t blocksize, ZopfliLongestMatchCache* lmc);
-
-/* Frees up the memory of the ZopfliLongestMatchCache. */
 void ZopfliCleanCache(ZopfliLongestMatchCache* lmc);
-
-/* Stores sublen array in the cache. */
-void ZopfliSublenToCache(const unsigned short* sublen,
-                         size_t pos, size_t length,
-                         ZopfliLongestMatchCache* lmc);
-
-/* Extracts sublen array from the cache. */
-void ZopfliCacheToSublen(const ZopfliLongestMatchCache* lmc,
-                         size_t pos, size_t length,
-                         unsigned short* sublen);
-/* Returns the length up to which could be stored in the cache. */
-unsigned ZopfliMaxCachedSublen(const ZopfliLongestMatchCache* lmc,
-                               size_t pos, size_t length);
-
-#endif  /* ZOPFLI_LONGEST_MATCH_CACHE */
 
 #endif  /* ZOPFLI_CACHE_H_ */

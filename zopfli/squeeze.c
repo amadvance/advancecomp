@@ -197,116 +197,116 @@ static double GetCostModelMinCost(CostModelFun* costmodel, void* costcontext) {
   return costmodel(bestlength, bestdist, costcontext);
 }
 
-static size_t zopfli_min(size_t a, size_t b) {
-  return a < b ? a : b;
-}
-
 /* Best incoming edge at each byte offset. A literal has distance zero. */
 typedef struct PathStep {
   unsigned short length;
   unsigned short dist;
 } PathStep;
 
-/*
-Performs the forward pass for "squeeze". Gets the most optimal length to reach
-every byte from a previous byte, using cost calculations.
-s: the ZopfliBlockState
-in: the input data array
-instart: where to start
-inend: where to stop (not inclusive)
-costmodel: function to calculate the cost of some lit/len/dist pair.
-costcontext: abstract context for the costmodel function
-steps: best incoming edges, indexed by destination offset.
-*/
-static void GetBestLengths(ZopfliBlockState *s,
-                           const unsigned char* in,
-                           size_t instart, size_t inend,
+/* Store the shortcut together with the ranges for the next position.
+This preserves the original hash update order on the first pass. */
+static void FindMatches(ZopfliBlockState* s, ZopfliHash* h,
+                        const unsigned char* in, size_t instart, size_t inend,
+                        size_t i, ZopfliMatch* matches) {
+  unsigned short length, dist;
+  ZopfliUpdateHash(in, i, inend, h);
+#ifdef ZOPFLI_SHORTCUT_LONG_REPETITIONS
+  if (h->same[i & ZOPFLI_WINDOW_MASK] > ZOPFLI_MAX_MATCH * 2 &&
+      i - instart > ZOPFLI_MAX_MATCH + 1 &&
+      inend - i > ZOPFLI_MAX_MATCH * 2 + 1 &&
+      h->same[(i - ZOPFLI_MAX_MATCH) & ZOPFLI_WINDOW_MASK] > ZOPFLI_MAX_MATCH) {
+    unsigned k;
+    matches->dist = 0;
+    matches->length = 1;
+    matches->extra = 0;
+    matches++;
+    for (k = 0; k < ZOPFLI_MAX_MATCH; k++) ZopfliUpdateHash(in, ++i, inend, h);
+  }
+#else
+  (void)instart;
+#endif
+  ZopfliFindLongestMatch(s, h, in, i, inend, ZOPFLI_MAX_MATCH, matches,
+                         &dist, &length);
+}
+
+/* Find the cheapest incoming edge for every byte. Only the costs change
+between passes. On the first pass, save each position's ranges as we go.
+If the cache fills up, use scratch space and redo the search on later passes. */
+static void GetBestLengths(ZopfliBlockState* s, const unsigned char* in,
+                           size_t instart, size_t inend, int reuse,
                            CostModelFun* costmodel, void* costcontext,
-                           PathStep* steps,
-                           ZopfliHash* h, float* costs) {
-  /* Best cost to get here so far. */
+                           PathStep* steps, ZopfliHash* h, float* costs) {
   size_t blocksize = inend - instart;
-  size_t i = 0, k, kend;
-  unsigned short leng;
-  unsigned short dist;
-  unsigned short sublen[259];
-  size_t windowstart = instart > ZOPFLI_WINDOW_SIZE
-      ? instart - ZOPFLI_WINDOW_SIZE : 0;
+  size_t i;
   double mincost = GetCostModelMinCost(costmodel, costcontext);
-  double mincostaddcostj;
+  ZopfliMatch scratch[ZOPFLI_MAX_RANGES + 1];
+  ZopfliMatch* next = s->lmc.matches;
 
   if (instart == inend) return;
-
-  ZopfliResetHash(ZOPFLI_WINDOW_SIZE, h);
-  ZopfliWarmupHash(in, windowstart, inend, h);
-  for (i = windowstart; i < instart; i++) {
-    ZopfliUpdateHash(in, i, inend, h);
+  if (!next) reuse = 0;
+  if (!reuse) {
+    size_t windowstart = instart > ZOPFLI_WINDOW_SIZE
+        ? instart - ZOPFLI_WINDOW_SIZE : 0;
+    ZopfliResetHash(ZOPFLI_WINDOW_SIZE, h);
+    ZopfliWarmupHash(in, windowstart, inend, h);
+    for (i = windowstart; i < instart; i++) ZopfliUpdateHash(in, i, inend, h);
   }
 
-  for (i = 1; i < blocksize + 1; i++) costs[i] = ZOPFLI_LARGE_FLOAT;
-  costs[0] = 0;  /* Because it's the start. */
-
+  for (i = 1; i <= blocksize; i++) costs[i] = ZOPFLI_LARGE_FLOAT;
+  costs[0] = 0;
   for (i = instart; i < inend; i++) {
-    size_t j = i - instart;  /* Index in costs and steps. */
-    ZopfliUpdateHash(in, i, inend, h);
+    size_t j = i - instart;
+    unsigned k, r;
+    double literal, bound;
+    ZopfliMatch* matches;
 
+    if (!reuse) {
+      if (next && (size_t)(next - s->lmc.matches) + ZOPFLI_MAX_RANGES + 1 >
+                  s->lmc.capacity) {
+        ZopfliCleanCache(&s->lmc);
+        next = 0;
+      }
+      FindMatches(s, h, in, instart, inend, i, next ? next : scratch);
+    }
+    matches = next ? next : scratch;
 #ifdef ZOPFLI_SHORTCUT_LONG_REPETITIONS
-    /* If we're in a long repetition of the same character and have more than
-    ZOPFLI_MAX_MATCH characters before and after our position. */
-    if (h->same[i & ZOPFLI_WINDOW_MASK] > ZOPFLI_MAX_MATCH * 2
-        && i > instart + ZOPFLI_MAX_MATCH + 1
-        && i + ZOPFLI_MAX_MATCH * 2 + 1 < inend
-        && h->same[(i - ZOPFLI_MAX_MATCH) & ZOPFLI_WINDOW_MASK]
-            > ZOPFLI_MAX_MATCH) {
+    if (!matches->dist && matches->length) {
       double symbolcost = costmodel(ZOPFLI_MAX_MATCH, 1, costcontext);
-      /* Set the length to reach each one to ZOPFLI_MAX_MATCH, and the cost to
-      the cost corresponding to that length. Doing this, we skip
-      ZOPFLI_MAX_MATCH values to avoid calling ZopfliFindLongestMatch. */
-      for (k = 0; k < ZOPFLI_MAX_MATCH; k++) {
+      for (k = 0; k < ZOPFLI_MAX_MATCH; k++, i++, j++) {
         costs[j + ZOPFLI_MAX_MATCH] = costs[j] + symbolcost;
         steps[j + ZOPFLI_MAX_MATCH].length = ZOPFLI_MAX_MATCH;
         steps[j + ZOPFLI_MAX_MATCH].dist = 1;
-        i++;
-        j++;
-        ZopfliUpdateHash(in, i, inend, h);
       }
+      matches++;
     }
 #endif
+    if (next) next = matches + matches->extra + 1;
 
-    ZopfliFindLongestMatch(s, h, in, i, inend, ZOPFLI_MAX_MATCH, sublen,
-                           &dist, &leng);
-
-    /* Literal. */
-    if (i + 1 <= inend) {
-      double newCost = costmodel(in[i], 0, costcontext) + costs[j];
-      assert(newCost >= 0);
-      if (newCost < costs[j + 1]) {
-        costs[j + 1] = newCost;
-        steps[j + 1].length = 1;
-        steps[j + 1].dist = 0;
-      }
+    literal = costmodel(in[i], 0, costcontext) + costs[j];
+    if (literal < costs[j + 1]) {
+      costs[j + 1] = literal;
+      steps[j + 1].length = 1;
+      steps[j + 1].dist = 0;
     }
-    /* Lengths. */
-    kend = zopfli_min(leng, inend-i);
-    mincostaddcostj = mincost + costs[j];
-    for (k = 3; k <= kend; k++) {
-      double newCost;
+    if (!matches->dist) continue;
 
-      /* Calling the cost model is expensive, avoid this if we are already at
-      the minimum possible cost that it can return. */
-     if (costs[j + k] <= mincostaddcostj) continue;
-
-      newCost = costmodel(k, sublen[k], costcontext) + costs[j];
-      assert(newCost >= 0);
-      if (newCost < costs[j + k]) {
-        assert(k <= ZOPFLI_MAX_MATCH);
-        costs[j + k] = newCost;
-        steps[j + k].length = k;
-        steps[j + k].dist = sublen[k];
+    bound = mincost + costs[j];
+    k = ZOPFLI_MIN_MATCH;
+    for (r = 0; r <= matches->extra; r++) {
+      unsigned limit = matches[r].length + ZOPFLI_MIN_MATCH;
+      unsigned dist = matches[r].dist;
+      for (; k <= limit; k++) {
+        double cost;
+        if (costs[j + k] <= bound) continue;
+        cost = costmodel(k, dist, costcontext) + costs[j];
+        if (cost < costs[j + k]) {
+          costs[j + k] = cost;
+          steps[j + k].length = k;
+          steps[j + k].dist = dist;
+        }
       }
     }
   }
-
   assert(costs[blocksize] >= 0);
   assert(costs[blocksize] < ZOPFLI_LARGE_FLOAT);
 }
@@ -397,7 +397,8 @@ void ZopfliLZ77Optimal(ZopfliBlockState *s,
   for (i = 0; i < numiterations; i++) {
     ZopfliCleanLZ77Store(&currentstore);
     ZopfliInitLZ77Store(in, &currentstore);
-    GetBestLengths(s, in, instart, inend, GetCostStat, &stats, steps, h, costs);
+    GetBestLengths(s, in, instart, inend, i != 0, GetCostStat, &stats,
+                   steps, h, costs);
     FollowPath(in, instart, inend, steps, &currentstore);
     cost = ZopfliCalculateBlockSize(&currentstore, 0, currentstore.size, 2);
     if (s->options->verbose_more || (s->options->verbose && cost < bestcost)) {
@@ -455,7 +456,7 @@ void ZopfliLZ77OptimalFixed(ZopfliBlockState *s,
 
   /* Shortest path for fixed tree This one should give the shortest possible
   result for fixed tree, no repeated runs are needed since the tree is known. */
-  GetBestLengths(s, in, instart, inend, GetCostFixed, 0, steps, h, costs);
+  GetBestLengths(s, in, instart, inend, 0, GetCostFixed, 0, steps, h, costs);
   FollowPath(in, instart, inend, steps, store);
 
   free(steps);

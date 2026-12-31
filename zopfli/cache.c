@@ -19,105 +19,25 @@ Author: jyrki.alakuijala@gmail.com (Jyrki Alakuijala)
 
 #include "cache.h"
 
-#include <assert.h>
-#include <stdio.h>
-#include <stdlib.h>
-
-#ifdef ZOPFLI_LONGEST_MATCH_CACHE
-
 void ZopfliInitCache(size_t blocksize, ZopfliLongestMatchCache* lmc) {
-  size_t i;
-  lmc->length = (unsigned short*)malloc(sizeof(unsigned short) * blocksize);
-  lmc->dist = (unsigned short*)malloc(sizeof(unsigned short) * blocksize);
-  /* Rather large amount of memory. */
-  lmc->sublen = (unsigned char*)malloc(ZOPFLI_CACHE_LENGTH * 3 * blocksize);
-  if (lmc->length == NULL || lmc->dist == NULL || lmc->sublen == NULL) {
-    fprintf(stderr, "Error: Out of memory.\n");
-    exit (EXIT_FAILURE);
+  lmc->matches = 0;
+  lmc->capacity = 0;
+#if defined(ZOPFLI_LONGEST_MATCH_CACHE) && ZOPFLI_CACHE_LENGTH > 0
+  /* Leave room for one complete position, including a possible shortcut.
+  On allocation failure or a full cache, parsing continues without it. */
+  if (blocksize && blocksize <=
+      ((size_t)-1 / sizeof(ZopfliMatch) - ZOPFLI_MAX_RANGES - 1) /
+      ZOPFLI_CACHE_LENGTH) {
+    lmc->capacity = blocksize * ZOPFLI_CACHE_LENGTH + ZOPFLI_MAX_RANGES + 1;
+    lmc->matches = (ZopfliMatch*)malloc(lmc->capacity * sizeof(ZopfliMatch));
   }
-
-  /* length > 0 and dist 0 is invalid combination, which indicates on purpose
-  that this cache value is not filled in yet. */
-  for (i = 0; i < blocksize; i++) lmc->length[i] = 1;
-  for (i = 0; i < blocksize; i++) lmc->dist[i] = 0;
-  for (i = 0; i < ZOPFLI_CACHE_LENGTH * blocksize * 3; i++) lmc->sublen[i] = 0;
+#else
+  (void)blocksize;
+#endif
 }
 
 void ZopfliCleanCache(ZopfliLongestMatchCache* lmc) {
-  free(lmc->length);
-  free(lmc->dist);
-  free(lmc->sublen);
+  free(lmc->matches);
+  lmc->matches = 0;
+  lmc->capacity = 0;
 }
-
-void ZopfliSublenToCache(const unsigned short* sublen,
-                         size_t pos, size_t length,
-                         ZopfliLongestMatchCache* lmc) {
-  size_t i;
-  size_t j = 0;
-  unsigned bestlength = 0;
-  unsigned char* cache;
-
-#if ZOPFLI_CACHE_LENGTH == 0
-  return;
-#endif
-
-  cache = &lmc->sublen[ZOPFLI_CACHE_LENGTH * pos * 3];
-  if (length < 3) return;
-  for (i = 3; i <= length; i++) {
-    if (i == length || sublen[i] != sublen[i + 1]) {
-      cache[j * 3] = i - 3;
-      cache[j * 3 + 1] = sublen[i] % 256;
-      cache[j * 3 + 2] = (sublen[i] >> 8) % 256;
-      bestlength = i;
-      j++;
-      if (j >= ZOPFLI_CACHE_LENGTH) break;
-    }
-  }
-  if (j < ZOPFLI_CACHE_LENGTH) {
-    assert(bestlength == length);
-    cache[(ZOPFLI_CACHE_LENGTH - 1) * 3] = bestlength - 3;
-  } else {
-    assert(bestlength <= length);
-  }
-  assert(bestlength == ZopfliMaxCachedSublen(lmc, pos, length));
-}
-
-void ZopfliCacheToSublen(const ZopfliLongestMatchCache* lmc,
-                         size_t pos, size_t length,
-                         unsigned short* sublen) {
-  size_t i, j;
-  unsigned maxlength = ZopfliMaxCachedSublen(lmc, pos, length);
-  unsigned prevlength = 0;
-  unsigned char* cache;
-#if ZOPFLI_CACHE_LENGTH == 0
-  return;
-#endif
-  if (length < 3) return;
-  cache = &lmc->sublen[ZOPFLI_CACHE_LENGTH * pos * 3];
-  for (j = 0; j < ZOPFLI_CACHE_LENGTH; j++) {
-    unsigned length = cache[j * 3] + 3;
-    unsigned dist = cache[j * 3 + 1] + 256 * cache[j * 3 + 2];
-    for (i = prevlength; i <= length; i++) {
-      sublen[i] = dist;
-    }
-    if (length == maxlength) break;
-    prevlength = length + 1;
-  }
-}
-
-/*
-Returns the length up to which could be stored in the cache.
-*/
-unsigned ZopfliMaxCachedSublen(const ZopfliLongestMatchCache* lmc,
-                               size_t pos, size_t length) {
-  unsigned char* cache;
-#if ZOPFLI_CACHE_LENGTH == 0
-  return 0;
-#endif
-  cache = &lmc->sublen[ZOPFLI_CACHE_LENGTH * pos * 3];
-  (void)length;
-  if (cache[1] == 0 && cache[2] == 0) return 0;  /* No sublen cached. */
-  return cache[(ZOPFLI_CACHE_LENGTH - 1) * 3] + 3;
-}
-
-#endif  /* ZOPFLI_LONGEST_MATCH_CACHE */
