@@ -201,6 +201,12 @@ static size_t zopfli_min(size_t a, size_t b) {
   return a < b ? a : b;
 }
 
+/* Best incoming edge at each byte offset. A literal has distance zero. */
+typedef struct PathStep {
+  unsigned short length;
+  unsigned short dist;
+} PathStep;
+
 /*
 Performs the forward pass for "squeeze". Gets the most optimal length to reach
 every byte from a previous byte, using cost calculations.
@@ -210,16 +216,14 @@ instart: where to start
 inend: where to stop (not inclusive)
 costmodel: function to calculate the cost of some lit/len/dist pair.
 costcontext: abstract context for the costmodel function
-length_array: output array of size (inend - instart) which will receive the best
-    length to reach this byte from a previous byte.
-returns the cost that was, according to the costmodel, needed to get to the end.
+steps: best incoming edges, indexed by destination offset.
 */
-static double GetBestLengths(ZopfliBlockState *s,
-                             const unsigned char* in,
-                             size_t instart, size_t inend,
-                             CostModelFun* costmodel, void* costcontext,
-                             unsigned short* length_array,
-                             ZopfliHash* h, float* costs) {
+static void GetBestLengths(ZopfliBlockState *s,
+                           const unsigned char* in,
+                           size_t instart, size_t inend,
+                           CostModelFun* costmodel, void* costcontext,
+                           PathStep* steps,
+                           ZopfliHash* h, float* costs) {
   /* Best cost to get here so far. */
   size_t blocksize = inend - instart;
   size_t i = 0, k, kend;
@@ -228,11 +232,10 @@ static double GetBestLengths(ZopfliBlockState *s,
   unsigned short sublen[259];
   size_t windowstart = instart > ZOPFLI_WINDOW_SIZE
       ? instart - ZOPFLI_WINDOW_SIZE : 0;
-  double result;
   double mincost = GetCostModelMinCost(costmodel, costcontext);
   double mincostaddcostj;
 
-  if (instart == inend) return 0;
+  if (instart == inend) return;
 
   ZopfliResetHash(ZOPFLI_WINDOW_SIZE, h);
   ZopfliWarmupHash(in, windowstart, inend, h);
@@ -242,10 +245,9 @@ static double GetBestLengths(ZopfliBlockState *s,
 
   for (i = 1; i < blocksize + 1; i++) costs[i] = ZOPFLI_LARGE_FLOAT;
   costs[0] = 0;  /* Because it's the start. */
-  length_array[0] = 0;
 
   for (i = instart; i < inend; i++) {
-    size_t j = i - instart;  /* Index in the costs array and length_array. */
+    size_t j = i - instart;  /* Index in costs and steps. */
     ZopfliUpdateHash(in, i, inend, h);
 
 #ifdef ZOPFLI_SHORTCUT_LONG_REPETITIONS
@@ -262,7 +264,8 @@ static double GetBestLengths(ZopfliBlockState *s,
       ZOPFLI_MAX_MATCH values to avoid calling ZopfliFindLongestMatch. */
       for (k = 0; k < ZOPFLI_MAX_MATCH; k++) {
         costs[j + ZOPFLI_MAX_MATCH] = costs[j] + symbolcost;
-        length_array[j + ZOPFLI_MAX_MATCH] = ZOPFLI_MAX_MATCH;
+        steps[j + ZOPFLI_MAX_MATCH].length = ZOPFLI_MAX_MATCH;
+        steps[j + ZOPFLI_MAX_MATCH].dist = 1;
         i++;
         j++;
         ZopfliUpdateHash(in, i, inend, h);
@@ -279,7 +282,8 @@ static double GetBestLengths(ZopfliBlockState *s,
       assert(newCost >= 0);
       if (newCost < costs[j + 1]) {
         costs[j + 1] = newCost;
-        length_array[j + 1] = 1;
+        steps[j + 1].length = 1;
+        steps[j + 1].dist = 0;
       }
     }
     /* Lengths. */
@@ -297,95 +301,39 @@ static double GetBestLengths(ZopfliBlockState *s,
       if (newCost < costs[j + k]) {
         assert(k <= ZOPFLI_MAX_MATCH);
         costs[j + k] = newCost;
-        length_array[j + k] = k;
+        steps[j + k].length = k;
+        steps[j + k].dist = sublen[k];
       }
     }
   }
 
   assert(costs[blocksize] >= 0);
-  result = costs[blocksize];
-
-  return result;
+  assert(costs[blocksize] < ZOPFLI_LARGE_FLOAT);
 }
 
-/*
-Calculates the optimal path of lz77 lengths to use, from the calculated
-length_array. The length_array must contain the optimal length to reach that
-byte. The path will be filled with the lengths to use, so its data size will be
-the amount of lz77 symbols.
-*/
-static void TraceBackwards(size_t size, const unsigned short* length_array,
-                           unsigned short** path, size_t* pathsize) {
-  size_t index = size;
-  if (size == 0) return;
-  for (;;) {
-    ZOPFLI_APPEND_DATA(length_array[index], path, pathsize);
-    assert(length_array[index] <= index);
-    assert(length_array[index] <= ZOPFLI_MAX_MATCH);
-    assert(length_array[index] != 0);
-    index -= length_array[index];
-    if (index == 0) break;
+/* Compact the chosen edges into the tail of steps. Each edge moves back
+at least one byte, so this cannot overwrite an unread predecessor. */
+static void FollowPath(const unsigned char* in, size_t instart, size_t inend,
+                       PathStep* steps, ZopfliLZ77Store* store) {
+  size_t size = inend - instart;
+  size_t index = size, first = size;
+  size_t pos = instart;
+  while (index) {
+    PathStep step = steps[index];
+    assert(step.length && step.length <= index);
+    steps[first--] = step;
+    index -= step.length;
   }
-
-  /* Mirror result. */
-  for (index = 0; index < *pathsize / 2; index++) {
-    unsigned short temp = (*path)[index];
-    (*path)[index] = (*path)[*pathsize - index - 1];
-    (*path)[*pathsize - index - 1] = temp;
-  }
-}
-
-static void FollowPath(ZopfliBlockState* s,
-                       const unsigned char* in, size_t instart, size_t inend,
-                       unsigned short* path, size_t pathsize,
-                       ZopfliLZ77Store* store, ZopfliHash *h) {
-  size_t i, j, pos = 0;
-  size_t windowstart = instart > ZOPFLI_WINDOW_SIZE
-      ? instart - ZOPFLI_WINDOW_SIZE : 0;
-
-  size_t total_length_test = 0;
-
-  if (instart == inend) return;
-
-  ZopfliResetHash(ZOPFLI_WINDOW_SIZE, h);
-  ZopfliWarmupHash(in, windowstart, inend, h);
-  for (i = windowstart; i < instart; i++) {
-    ZopfliUpdateHash(in, i, inend, h);
-  }
-
-  pos = instart;
-  for (i = 0; i < pathsize; i++) {
-    unsigned short length = path[i];
-    unsigned short dummy_length;
-    unsigned short dist;
-    assert(pos < inend);
-
-    ZopfliUpdateHash(in, pos, inend, h);
-
-    /* Add to output. */
-    if (length >= ZOPFLI_MIN_MATCH) {
-      /* Get the distance by recalculating longest match. The found length
-      should match the length from the path. */
-      ZopfliFindLongestMatch(s, h, in, pos, inend, length, 0,
-                             &dist, &dummy_length);
-      assert(!(dummy_length != length && length > 2 && dummy_length > 2));
-      ZopfliVerifyLenDist(in, inend, pos, dist, length);
-      ZopfliStoreLitLenDist(length, dist, pos, store);
-      total_length_test += length;
-    } else {
-      length = 1;
-      ZopfliStoreLitLenDist(in[pos], 0, pos, store);
-      total_length_test++;
+  for (index = first + 1; index <= size; index++) {
+    PathStep step = steps[index];
+    if (step.dist) {
+      ZopfliVerifyLenDist(in, inend, pos, step.dist, step.length);
     }
-
-
-    assert(pos + length <= inend);
-    for (j = 1; j < length; j++) {
-      ZopfliUpdateHash(in, pos + j, inend, h);
-    }
-
-    pos += length;
+    ZopfliStoreLitLenDist(step.dist ? step.length : in[pos], step.dist,
+                           pos, store);
+    pos += step.length;
   }
+  assert(pos == inend);
 }
 
 /* Calculates the entropy of the statistics */
@@ -410,49 +358,12 @@ static void GetStatistics(const ZopfliLZ77Store* store, SymbolStats* stats) {
   CalculateStatistics(stats);
 }
 
-/*
-Does a single run for ZopfliLZ77Optimal. For good compression, repeated runs
-with updated statistics should be performed.
-s: the block state
-in: the input data array
-instart: where to start
-inend: where to stop (not inclusive)
-path: pointer to dynamically allocated memory to store the path
-pathsize: pointer to the size of the dynamic path array
-length_array: array of size (inend - instart) used to store lengths
-costmodel: function to use as the cost model for this squeeze run
-costcontext: abstract context for the costmodel function
-store: place to output the LZ77 data
-returns the cost that was, according to the costmodel, needed to get to the end.
-    This is not the actual cost.
-*/
-static double LZ77OptimalRun(ZopfliBlockState* s,
-    const unsigned char* in, size_t instart, size_t inend,
-    unsigned short** path, size_t* pathsize,
-    unsigned short* length_array, CostModelFun* costmodel,
-    void* costcontext, ZopfliLZ77Store* store,
-    ZopfliHash* h, float* costs) {
-  double cost = GetBestLengths(s, in, instart, inend, costmodel,
-                costcontext, length_array, h, costs);
-  free(*path);
-  *path = 0;
-  *pathsize = 0;
-  TraceBackwards(inend - instart, length_array, path, pathsize);
-  FollowPath(s, in, instart, inend, *path, *pathsize, store, h);
-  assert(cost < ZOPFLI_LARGE_FLOAT);
-  return cost;
-}
-
 void ZopfliLZ77Optimal(ZopfliBlockState *s,
                        const unsigned char* in, size_t instart, size_t inend,
                        int numiterations,
                        ZopfliLZ77Store* store) {
-  /* Dist to get to here with smallest cost. */
   size_t blocksize = inend - instart;
-  unsigned short* length_array =
-      (unsigned short*)malloc(sizeof(unsigned short) * (blocksize + 1));
-  unsigned short* path = 0;
-  size_t pathsize = 0;
+  PathStep* steps = (PathStep*)malloc(sizeof(*steps) * (blocksize + 1));
   ZopfliLZ77Store currentstore;
   ZopfliHash hash;
   ZopfliHash* h = &hash;
@@ -467,7 +378,7 @@ void ZopfliLZ77Optimal(ZopfliBlockState *s,
   int lastrandomstep = -1;
 
   if (!costs) exit(-1); /* Allocation failed. */
-  if (!length_array) exit(-1); /* Allocation failed. */
+  if (!steps) exit(-1); /* Allocation failed. */
 
   InitRanState(&ran_state);
   InitStats(&stats);
@@ -486,9 +397,8 @@ void ZopfliLZ77Optimal(ZopfliBlockState *s,
   for (i = 0; i < numiterations; i++) {
     ZopfliCleanLZ77Store(&currentstore);
     ZopfliInitLZ77Store(in, &currentstore);
-    LZ77OptimalRun(s, in, instart, inend, &path, &pathsize,
-                   length_array, GetCostStat, (void*)&stats,
-                   &currentstore, h, costs);
+    GetBestLengths(s, in, instart, inend, GetCostStat, &stats, steps, h, costs);
+    FollowPath(in, instart, inend, steps, &currentstore);
     cost = ZopfliCalculateBlockSize(&currentstore, 0, currentstore.size, 2);
     if (s->options->verbose_more || (s->options->verbose && cost < bestcost)) {
       fprintf(stderr, "Iteration %d: %d bit\n", i, (int) cost);
@@ -518,8 +428,7 @@ void ZopfliLZ77Optimal(ZopfliBlockState *s,
     lastcost = cost;
   }
 
-  free(length_array);
-  free(path);
+  free(steps);
   free(costs);
   ZopfliCleanLZ77Store(&currentstore);
   ZopfliCleanHash(h);
@@ -530,18 +439,14 @@ void ZopfliLZ77OptimalFixed(ZopfliBlockState *s,
                             size_t instart, size_t inend,
                             ZopfliLZ77Store* store)
 {
-  /* Dist to get to here with smallest cost. */
   size_t blocksize = inend - instart;
-  unsigned short* length_array =
-      (unsigned short*)malloc(sizeof(unsigned short) * (blocksize + 1));
-  unsigned short* path = 0;
-  size_t pathsize = 0;
+  PathStep* steps = (PathStep*)malloc(sizeof(*steps) * (blocksize + 1));
   ZopfliHash hash;
   ZopfliHash* h = &hash;
   float* costs = (float*)malloc(sizeof(float) * (blocksize + 1));
 
   if (!costs) exit(-1); /* Allocation failed. */
-  if (!length_array) exit(-1); /* Allocation failed. */
+  if (!steps) exit(-1); /* Allocation failed. */
 
   ZopfliAllocHash(ZOPFLI_WINDOW_SIZE, h);
 
@@ -550,11 +455,10 @@ void ZopfliLZ77OptimalFixed(ZopfliBlockState *s,
 
   /* Shortest path for fixed tree This one should give the shortest possible
   result for fixed tree, no repeated runs are needed since the tree is known. */
-  LZ77OptimalRun(s, in, instart, inend, &path, &pathsize,
-                 length_array, GetCostFixed, 0, store, h, costs);
+  GetBestLengths(s, in, instart, inend, GetCostFixed, 0, steps, h, costs);
+  FollowPath(in, instart, inend, steps, store);
 
-  free(length_array);
-  free(path);
+  free(steps);
   free(costs);
   ZopfliCleanHash(h);
 }

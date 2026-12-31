@@ -728,7 +728,7 @@ static void AddLZ77BlockAutoType(const ZopfliOptions* options, int final,
     size_t inend = instart + ZopfliLZ77GetByteRange(lz77, lstart, lend);
 
     ZopfliBlockState s;
-    ZopfliInitBlockState(options, instart, inend, 1, &s);
+    ZopfliInitBlockState(options, instart, inend, 0, &s);
     ZopfliLZ77OptimalFixed(&s, lz77->data, instart, inend, &fixedstore);
     fixedcost = ZopfliCalculateBlockSize(&fixedstore, 0, fixedstore.size, 1);
     ZopfliCleanBlockState(&s);
@@ -784,7 +784,7 @@ void ZopfliDeflatePart(const ZopfliOptions* options, int btype, int final,
     ZopfliLZ77Store store;
     ZopfliBlockState s;
     ZopfliInitLZ77Store(in, &store);
-    ZopfliInitBlockState(options, instart, inend, 1, &s);
+    ZopfliInitBlockState(options, instart, inend, 0, &s);
 
     ZopfliLZ77OptimalFixed(&s, in, instart, inend, &store);
     AddLZ77Block(options, btype, final, &store, 0, store.size, 0,
