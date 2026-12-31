@@ -112,89 +112,29 @@ static void ClearStatFreqs(SymbolStats* stats) {
   for (i = 0; i < ZOPFLI_NUM_D; i++) stats->dists[i] = 0;
 }
 
-/*
-Function that calculates a cost based on a model for the given LZ77 symbol.
-litlen: means literal symbol if dist is 0, length otherwise.
-*/
-typedef double CostModelFun(unsigned litlen, unsigned dist, void* context);
+/* A length/distance symbol pair always has the same cost within one
+iteration. Keep the original addition order and double precision. A null
+statistics pointer selects the fixed tree. */
+typedef struct CostModel {
+  double literal[256];
+  double match[30][29];
+} CostModel;
 
-/*
-Cost model which should exactly match fixed tree.
-type: CostModelFun
-*/
-static double GetCostFixed(unsigned litlen, unsigned dist, void* unused) {
-  (void)unused;
-  if (dist == 0) {
-    if (litlen <= 143) return 8;
-    else return 9;
-  } else {
-    int dbits = ZopfliGetDistExtraBits(dist);
-    int lbits = ZopfliGetLengthExtraBits(litlen);
-    int lsym = ZopfliGetLengthSymbol(litlen);
-    int cost = 0;
-    if (lsym <= 279) cost += 7;
-    else cost += 8;
-    cost += 5;  /* Every dist symbol has length 5. */
-    return cost + dbits + lbits;
+static void InitCosts(const SymbolStats* stats, CostModel* model) {
+  unsigned i, d;
+  for (i = 0; i < 256; i++) {
+    model->literal[i] = stats ? stats->ll_symbols[i] : (i <= 143 ? 8 : 9);
   }
-}
-
-/*
-Cost model based on symbol statistics.
-type: CostModelFun
-*/
-static double GetCostStat(unsigned litlen, unsigned dist, void* context) {
-  SymbolStats* stats = (SymbolStats*)context;
-  if (dist == 0) {
-    return stats->ll_symbols[litlen];
-  } else {
-    int lsym = ZopfliGetLengthSymbol(litlen);
-    int lbits = ZopfliGetLengthExtraBits(litlen);
-    int dsym = ZopfliGetDistSymbol(dist);
-    int dbits = ZopfliGetDistExtraBits(dist);
-    return lbits + dbits + stats->ll_symbols[lsym] + stats->d_symbols[dsym];
-  }
-}
-
-/*
-Finds the minimum possible cost this cost model can return for valid length and
-distance symbols.
-*/
-static double GetCostModelMinCost(CostModelFun* costmodel, void* costcontext) {
-  double mincost;
-  int bestlength = 0; /* length that has lowest cost in the cost model */
-  int bestdist = 0; /* distance that has lowest cost in the cost model */
-  int i;
-  /*
-  Table of distances that have a different distance symbol in the deflate
-  specification. Each value is the first distance that has a new symbol. Only
-  different symbols affect the cost model so only these need to be checked.
-  See RFC 1951 section 3.2.5. Compressed blocks (length and distance codes).
-  */
-  static const int dsymbols[30] = {
-    1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513,
-    769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577
-  };
-
-  mincost = ZOPFLI_LARGE_FLOAT;
-  for (i = 3; i < 259; i++) {
-    double c = costmodel(i, 1, costcontext);
-    if (c < mincost) {
-      bestlength = i;
-      mincost = c;
+  for (d = 0; d < 30; d++) {
+    unsigned dbits = ZopfliGetDistSymbolExtraBits(d);
+    double dcost = stats ? stats->d_symbols[d] : 5;
+    for (i = 0; i < 29; i++) {
+      unsigned symbol = i + 257;
+      unsigned lbits = ZopfliGetLengthSymbolExtraBits(symbol);
+      double lcost = stats ? stats->ll_symbols[symbol] : (symbol <= 279 ? 7 : 8);
+      model->match[d][i] = lbits + dbits + lcost + dcost;
     }
   }
-
-  mincost = ZOPFLI_LARGE_FLOAT;
-  for (i = 0; i < 30; i++) {
-    double c = costmodel(3, dsymbols[i], costcontext);
-    if (c < mincost) {
-      bestdist = dsymbols[i];
-      mincost = c;
-    }
-  }
-
-  return costmodel(bestlength, bestdist, costcontext);
 }
 
 /* Best incoming edge at each byte offset. A literal has distance zero. */
@@ -234,15 +174,16 @@ between passes. On the first pass, save each position's ranges as we go.
 If the cache fills up, use scratch space and redo the search on later passes. */
 static void GetBestLengths(ZopfliBlockState* s, const unsigned char* in,
                            size_t instart, size_t inend, int reuse,
-                           CostModelFun* costmodel, void* costcontext,
+                           const SymbolStats* stats,
                            PathStep* steps, ZopfliHash* h, float* costs) {
   size_t blocksize = inend - instart;
   size_t i;
-  double mincost = GetCostModelMinCost(costmodel, costcontext);
+  CostModel model;
   ZopfliMatch scratch[ZOPFLI_MAX_RANGES + 1];
   ZopfliMatch* next = s->lmc.matches;
 
   if (instart == inend) return;
+  InitCosts(stats, &model);
   if (!next) reuse = 0;
   if (!reuse) {
     size_t windowstart = instart > ZOPFLI_WINDOW_SIZE
@@ -257,7 +198,7 @@ static void GetBestLengths(ZopfliBlockState* s, const unsigned char* in,
   for (i = instart; i < inend; i++) {
     size_t j = i - instart;
     unsigned k, r;
-    double literal, bound;
+    double literal;
     ZopfliMatch* matches;
 
     if (!reuse) {
@@ -271,7 +212,7 @@ static void GetBestLengths(ZopfliBlockState* s, const unsigned char* in,
     matches = next ? next : scratch;
 #ifdef ZOPFLI_SHORTCUT_LONG_REPETITIONS
     if (!matches->dist && matches->length) {
-      double symbolcost = costmodel(ZOPFLI_MAX_MATCH, 1, costcontext);
+      double symbolcost = model.match[0][28];
       for (k = 0; k < ZOPFLI_MAX_MATCH; k++, i++, j++) {
         costs[j + ZOPFLI_MAX_MATCH] = costs[j] + symbolcost;
         steps[j + ZOPFLI_MAX_MATCH].length = ZOPFLI_MAX_MATCH;
@@ -282,7 +223,7 @@ static void GetBestLengths(ZopfliBlockState* s, const unsigned char* in,
 #endif
     if (next) next = matches + matches->extra + 1;
 
-    literal = costmodel(in[i], 0, costcontext) + costs[j];
+    literal = model.literal[in[i]] + costs[j];
     if (literal < costs[j + 1]) {
       costs[j + 1] = literal;
       steps[j + 1].length = 1;
@@ -290,15 +231,13 @@ static void GetBestLengths(ZopfliBlockState* s, const unsigned char* in,
     }
     if (!matches->dist) continue;
 
-    bound = mincost + costs[j];
     k = ZOPFLI_MIN_MATCH;
     for (r = 0; r <= matches->extra; r++) {
       unsigned limit = matches[r].length + ZOPFLI_MIN_MATCH;
       unsigned dist = matches[r].dist;
+      const double* prices = model.match[ZopfliGetDistSymbol(dist)];
       for (; k <= limit; k++) {
-        double cost;
-        if (costs[j + k] <= bound) continue;
-        cost = costmodel(k, dist, costcontext) + costs[j];
+        double cost = prices[ZopfliGetLengthSymbol(k) - 257] + costs[j];
         if (cost < costs[j + k]) {
           costs[j + k] = cost;
           steps[j + k].length = k;
@@ -397,8 +336,7 @@ void ZopfliLZ77Optimal(ZopfliBlockState *s,
   for (i = 0; i < numiterations; i++) {
     ZopfliCleanLZ77Store(&currentstore);
     ZopfliInitLZ77Store(in, &currentstore);
-    GetBestLengths(s, in, instart, inend, i != 0, GetCostStat, &stats,
-                   steps, h, costs);
+    GetBestLengths(s, in, instart, inend, i != 0, &stats, steps, h, costs);
     FollowPath(in, instart, inend, steps, &currentstore);
     cost = ZopfliCalculateBlockSize(&currentstore, 0, currentstore.size, 2);
     if (s->options->verbose_more || (s->options->verbose && cost < bestcost)) {
@@ -456,7 +394,7 @@ void ZopfliLZ77OptimalFixed(ZopfliBlockState *s,
 
   /* Shortest path for fixed tree This one should give the shortest possible
   result for fixed tree, no repeated runs are needed since the tree is known. */
-  GetBestLengths(s, in, instart, inend, 0, GetCostFixed, 0, steps, h, costs);
+  GetBestLengths(s, in, instart, inend, 0, 0, steps, h, costs);
   FollowPath(in, instart, inend, steps, store);
 
   free(steps);
