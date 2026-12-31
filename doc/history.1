@@ -20,9 +20,11 @@ Added a new advdef \-\-keep\-timestamp option [squeeze69].
 Added support for grayscale PNG images, with and without
 alpha [Wolf].
 .IP \(bu
-Removed the old 7z library. The \-3 option now uses zopfli with 5
-iterations, and the \-4 option uses zopfli with 15 iterations,
-instead of 5. They compress more, but they are slower.
+Removed the old 7z library. The \-3 option now uses a C port of
+zmash level 10. The \-4 option uses zopfli with 15 iterations
+instead of 5. Both levels also try libdeflate at its maximum
+level and keep the smaller result. The \-i option now applies
+only to \-4.
 .IP \(bu
 Removed the experimental \-N option of advzip. The archives created
 with it can be converted with the version 2.6, recompressing

@@ -22,6 +22,7 @@
 
 #include "compress.h"
 #include "data.h"
+#include "zmash/zmash.h"
 
 #include <new>
 
@@ -235,9 +236,34 @@ bool decompress_bzip2(const unsigned char* in_data, unsigned in_size, unsigned c
 
 unsigned zopfli_iterations(shrink_t level)
 {
-	unsigned min = level.level == shrink_insane ? 15 : 5;
+	return level.iter > 15 ? level.iter : 15;
+}
 
-	return level.iter > min ? level.iter : min;
+static bool compress_extra(bool zlib_format, unsigned char* out_data, unsigned& out_size, const unsigned char* in_data, unsigned in_size)
+{
+	// Give libdeflate the full buffer. It can need more space than its final size.
+	data_ptr data(data_alloc(out_size));
+	unsigned size = out_size;
+	bool done = zlib_format
+		? compress_rfc1950_libdeflate(in_data, in_size, data, size, LIBDEFLATE_LEVEL_MAX)
+		: compress_deflate_libdeflate(in_data, in_size, data, size, LIBDEFLATE_LEVEL_MAX);
+	if (done) {
+		memcpy(out_data, data, size);
+		out_size = size;
+	}
+
+	size_t zmash_size = out_size;
+	zmash_result result = zlib_format
+		? zmash_zlib(in_data, in_size, data, &zmash_size)
+		: zmash_deflate(in_data, in_size, data, &zmash_size);
+	if (result == ZMASH_NO_MEMORY)
+		throw std::bad_alloc();
+	if (result == ZMASH_OK && (!done || zmash_size < out_size)) {
+		memcpy(out_data, data, zmash_size);
+		out_size = zmash_size;
+		done = true;
+	}
+	return done;
 }
 
 bool compress_zlib(shrink_t level, unsigned char* out_data, unsigned& out_size, const unsigned char* in_data, unsigned in_size)
@@ -245,7 +271,10 @@ bool compress_zlib(shrink_t level, unsigned char* out_data, unsigned& out_size, 
 	/* if no compressor succeeds, the output is not set */
 	bool done = false;
 
-	if (level.level == shrink_extra || level.level == shrink_insane) {
+	if (level.level == shrink_extra)
+		return compress_extra(true, out_data, out_size, in_data, in_size);
+
+	if (level.level == shrink_insane) {
 		ZopfliOptions opt_zopfli;
 		unsigned char* data;
 		size_t size;
@@ -268,7 +297,7 @@ bool compress_zlib(shrink_t level, unsigned char* out_data, unsigned& out_size, 
 	}
 
 	// note that in some case, libdeflate is better than zopfli
-	if (level.level == shrink_normal || level.level == shrink_extra || level.level == shrink_insane) {
+	if (level.level == shrink_normal || level.level == shrink_insane) {
 		unsigned char* data;
 		unsigned size;
 
@@ -318,7 +347,10 @@ bool compress_deflate(shrink_t level, unsigned char* out_data, unsigned& out_siz
 	/* if no compressor succeeds, the output is not set */
 	bool done = false;
 
-	if (level.level == shrink_extra || level.level == shrink_insane) {
+	if (level.level == shrink_extra)
+		return compress_extra(false, out_data, out_size, in_data, in_size);
+
+	if (level.level == shrink_insane) {
 		ZopfliOptions opt_zopfli;
 		unsigned char* data;
 		size_t size;
@@ -341,7 +373,7 @@ bool compress_deflate(shrink_t level, unsigned char* out_data, unsigned& out_siz
 	}
 
 	// note that in some case, libdeflate is better than zopfli
-	if (level.level == shrink_normal || level.level == shrink_extra || level.level == shrink_insane) {
+	if (level.level == shrink_normal || level.level == shrink_insane) {
 		unsigned char* data;
 		unsigned size;
 

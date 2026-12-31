@@ -13,6 +13,9 @@ libdeflate_SOURCES = \
 	libdeflate/zlib_compress.c \
 	libdeflate/zlib_decompress.c
 
+zmash_SOURCES = zmash/zmash.c
+
+zmash/zmash.$(OBJEXT): zmash/zmash.h zmash/paths.h
 
 zopfli_SOURCES = \
 	zopfli/blocksplitter.c \
@@ -41,6 +44,7 @@ advzip_SOURCES = \
 	snprintf.c \
 	portable.c \
 	$(libdeflate_SOURCES) \
+	$(zmash_SOURCES) \
 	$(zopfli_SOURCES)
 
 advpng_SOURCES = \
@@ -58,6 +62,7 @@ advpng_SOURCES = \
 	lib/error.c \
 	lib/snstring.c \
 	$(libdeflate_SOURCES) \
+	$(zmash_SOURCES) \
 	$(zopfli_SOURCES)
 
 advmng_SOURCES = \
@@ -78,6 +83,7 @@ advmng_SOURCES = \
 	lib/error.c \
 	lib/snstring.c \
 	$(libdeflate_SOURCES) \
+	$(zmash_SOURCES) \
 	$(zopfli_SOURCES)
 
 advdef_SOURCES = \
@@ -96,6 +102,7 @@ advdef_SOURCES = \
 	lib/png.c \
 	lib/mng.c \
 	$(libdeflate_SOURCES) \
+	$(zmash_SOURCES) \
 	$(zopfli_SOURCES)
 
 # Add the .version file in the distribution
@@ -112,6 +119,8 @@ EXTRA_DIST = \
 	libdeflate/README.md \
 	libdeflate/COPYING \
 	libdeflate/NEWS.md \
+	zmash/README \
+	zmash/COPYING \
 	zopfli/README \
 	zopfli/COPYING \
 	zopfli/CONTRIBUTORS \
@@ -179,6 +188,8 @@ noinst_HEADERS = \
 	libdeflate/libdeflate.h \
 	libdeflate/matchfinder_common.h \
 	libdeflate/zlib_constants.h \
+	zmash/paths.h \
+	zmash/zmash.h \
 	zopfli/blocksplitter.h \
 	zopfli/cache.h \
 	zopfli/deflate.h \
@@ -241,8 +252,8 @@ HISTORY: doc/history.txt
 doc/copying.txt: COPYING
 	cat $(srcdir)/COPYING | todos > $@
 
-# We don't test wth -L the with -3 and -4 because the result is depending on
-# the compiler and/or optimization options.
+# Avoid comparing -L results after -4 because they can depend on the
+# compiler and optimization options.
 # This is likely a defect of the zopfli implementation.
 # A possible cause is the use of qsort() (not stable sorting), that may be
 # different on different platforms.
@@ -300,6 +311,7 @@ distdos: $(DISTDOS_ROOT) $(DISTDOS_DOC)
 	cp $(DISTDOS_ROOT) tmp
 	mkdir tmp/doc
 	cp $(DISTDOS_DOC) tmp/doc
+	cp $(srcdir)/zmash/COPYING tmp/doc/zmash.txt
 	cd tmp && zip -r ../$(PACKAGE)-$(VERSION)-dos-x86.zip *
 	rm -r tmp
 
@@ -309,6 +321,7 @@ distwindows-x86: $(DISTDOS_ROOT) $(DISTDOS_DOC)
 	cp $(DISTDOS_ROOT) tmp
 	mkdir tmp/doc
 	cp $(DISTDOS_DOC) tmp/doc
+	cp $(srcdir)/zmash/COPYING tmp/doc/zmash.txt
 	cd tmp && zip -r ../$(PACKAGE)-$(VERSION)-windows-x86.zip *
 	rm -r tmp
 
@@ -318,6 +331,7 @@ distwindows-x64: $(DISTDOS_ROOT) $(DISTDOS_DOC)
 	cp $(DISTDOS_ROOT) tmp
 	mkdir tmp/doc
 	cp $(DISTDOS_DOC) tmp/doc
+	cp $(srcdir)/zmash/COPYING tmp/doc/zmash.txt
 	cd tmp && zip -r ../$(PACKAGE)-$(VERSION)-windows-x64.zip *
 	rm -r tmp
 

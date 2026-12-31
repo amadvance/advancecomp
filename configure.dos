@@ -1,5 +1,5 @@
 ./configure \
-	CFLAGS="-O2 -Wall -march=i686 -fomit-frame-pointer -fno-strict-aliasing -fno-strict-overflow" \
+	CFLAGS="-std=gnu99 -O2 -Wall -march=i686 -fomit-frame-pointer -fno-strict-aliasing -fno-strict-overflow" \
 	CXXFLAGS="-O2 -Wall -march=i686 -fomit-frame-pointer -fno-strict-aliasing -fno-strict-overflow" \
 	LDFLAGS="-s" \
 	--host=i586-pc-msdosdjgpp --build=`./config.guess` $@

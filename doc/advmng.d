@@ -28,14 +28,14 @@ Description
 	* Use the MNG Move feature to compress video clips with
 		a scrolling background (option -s).
 	* Reduce the color depth to 8 bit (option -r).
-	* Use the libdeflate and zopfli Deflate implementations.
+	* Use zlib, libdeflate, zmash or zopfli depending on the level.
 
 Commands
 	-l, --list FILES...
 		List the content of the specified files.
 
 	-z, --recompress FILES...
-		Recompress the specified files. If the -1, -2, -3
+		Recompress the specified files. If the -1, -2, -3, -4
 		options are specified, it's used the smallest file
 		choice from the previous compressed data and the
 		new compression. If the -0 option is specified the
@@ -71,22 +71,18 @@ Options
 		This is the default level of compression.
 
 	-3, --shrink-extra
-		Set the compression level to "extra" using the zopfli
-		compressor with 5 iterations.
-		It's a lot slower than -2.
-		You can increase the number of iterations with
-		the -i, --iter option.
+		Set the compression level to "extra". Try zmash at level 10
+		and libdeflate at its maximum level and keep the smaller
+		result. The -i option has no effect at this level.
 
 	-4, --shrink-insane
-		Set the compression level to "insane" using the zopfli
-		compressor with 15 iterations.
-		You can increase the number of iterations with
-		the -i, --iter option.
+		Set the compression level to "insane". Try zopfli with
+		15 iterations and libdeflate at its maximum level and
+		keep the smaller result.
 
 	-i, --iter N
-		Set the number of iterations of the zopfli compressor
-		for the levels -3 and -4. Values lower than the
-		default of the level, 5 for -3 and 15 for -4, are ignored.
+		Set the number of zopfli iterations for -4 only.
+		Values below the default of 15 are ignored.
 		More iterations usually give a better compression, but may
 		require a lot more time.
 		Try for example with 20, 30, 50, and so on.

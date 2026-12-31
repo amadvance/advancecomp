@@ -160,7 +160,7 @@ bool zip_entry::shrink(shrink_t level)
 		unsigned c1_met;
 		unsigned c1_fla;
 
-		if (level.level == shrink_extra || level.level == shrink_insane) {
+		if (level.level == shrink_insane) {
 			ZopfliOptions opt_zopfli;
 			unsigned char* zopfli_data;
 			size_t size;
@@ -192,15 +192,17 @@ bool zip_entry::shrink(shrink_t level)
 		}
 
 		if (level.level != shrink_fast) {
-			// compress with libdeflate
-			// note that in some case, it is better than zopfli
+			// The extra level compares zmash and libdeflate in compress_deflate().
 			c1_data = data_alloc(uncompressed_size_get());
 			c1_size = uncompressed_size_get();
 			c1_ver = 20;
 			c1_met = ZIP_METHOD_DEFLATE;
 			c1_fla = ZIP_GEN_FLAGS_DEFLATE_MAXIMUM;
 
-			if (!compress_deflate_libdeflate(uncompressed_data, uncompressed_size_get(), c1_data, c1_size, LIBDEFLATE_LEVEL_MAX)) {
+			bool compressed = level.level == shrink_extra
+				? compress_deflate(level, c1_data, c1_size, uncompressed_data, uncompressed_size_get())
+				: compress_deflate_libdeflate(uncompressed_data, uncompressed_size_get(), c1_data, c1_size, LIBDEFLATE_LEVEL_MAX);
+			if (!compressed) {
 				c1_data = 0;
 			}
 

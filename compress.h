@@ -65,7 +65,7 @@ struct shrink_t {
 };
 
 /**
- * Get the number of zopfli iterations for the specified level.
+ * Get the number of zopfli iterations for shrink_insane.
  */
 unsigned zopfli_iterations(shrink_t level);
 
