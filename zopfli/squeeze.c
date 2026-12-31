@@ -31,6 +31,8 @@ Author: jyrki.alakuijala@gmail.com (Jyrki Alakuijala)
 
 #ifdef ZOPFLI_SSE2
 #include <emmintrin.h>
+#elif defined(ZOPFLI_NEON)
+#include <arm_neon.h>
 #endif
 
 typedef struct SymbolStats {
@@ -156,10 +158,12 @@ static inline void UpdateCost(unsigned k, unsigned dist, double cost,
   }
 }
 
-#ifdef ZOPFLI_SSE2
+#if defined(ZOPFLI_SSE2) || defined(ZOPFLI_NEON)
 /* Starting at length 35, aligned groups of eight lengths have the same
 symbol and price. Length 258 has its own symbol and must stay scalar. */
+#ifdef ZOPFLI_SSE2
 __attribute__((target("sse2")))
+#endif
 static unsigned UpdateLongMatches(unsigned k, unsigned limit, unsigned dist,
                                   const double* prices, float* costs,
                                   PathStep* steps) {
@@ -172,10 +176,16 @@ static unsigned UpdateLongMatches(unsigned k, unsigned limit, unsigned dist,
   for (; k + 7 <= end; k += 8) {
     double cost = prices[ZopfliGetLengthSymbol(k) - 257] + costs[0];
     unsigned i;
+#ifdef ZOPFLI_SSE2
     __m128 old = _mm_max_ps(_mm_loadu_ps(costs + k),
                             _mm_loadu_ps(costs + k + 4));
     /* A rounded tie may still improve the cost in double precision. */
     if (!_mm_movemask_ps(_mm_cmpge_ps(old, _mm_set1_ps((float)cost)))) continue;
+#else
+    float32x4_t old = vmaxq_f32(vld1q_f32(costs + k), vld1q_f32(costs + k + 4));
+    float32x2_t pair = vmax_f32(vget_low_f32(old), vget_high_f32(old));
+    if (vget_lane_f32(vpmax_f32(pair, pair), 0) <= cost) continue;
+#endif
     for (i = k; i < k + 8; i++) UpdateCost(i, dist, cost, costs, steps);
   }
   return k;
@@ -275,7 +285,7 @@ static void GetBestLengths(ZopfliBlockState* s, const unsigned char* in,
       unsigned limit = matches[r].length + ZOPFLI_MIN_MATCH;
       unsigned dist = matches[r].dist;
       const double* prices = model.match[ZopfliGetDistSymbol(dist)];
-#if defined(ZOPFLI_SSE2)
+#if defined(ZOPFLI_SSE2) || defined(ZOPFLI_NEON)
       if (limit >= 42 && limit - k >= 15
 #if defined(ZOPFLI_SSE2) && !defined(__SSE2__)
           && __builtin_cpu_supports("sse2")
