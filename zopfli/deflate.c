@@ -98,195 +98,145 @@ static void PatchDistanceCodesForBuggyDecoders(unsigned* d_lengths) {
   }
 }
 
-/*
-Encodes the Huffman tree and returns how many bits its encoding takes. If out
-is a null pointer, only returns the size and runs faster.
-*/
-static size_t EncodeTree(const unsigned* ll_lengths,
-                         const unsigned* d_lengths,
-                         int use_16, int use_17, int use_18,
-                         unsigned char* bp,
-                         unsigned char** out, size_t* outsize) {
-  unsigned lld_total;  /* Total amount of literal, length, distance codes. */
-  /* Runlength encoded version of lengths of litlen and dist trees. */
-  unsigned* rle = 0;
-  unsigned* rle_bits = 0;  /* Extra bits for rle values 16, 17 and 18. */
-  size_t rle_size = 0;  /* Size of rle array. */
-  size_t rle_bits_size = 0;  /* Should have same value as rle_size. */
-  unsigned hlit = 29;  /* 286 - 257 */
-  unsigned hdist = 29;  /* 32 - 1, but gzip does not like hdist > 29.*/
-  unsigned hclen;
-  unsigned hlit2;
-  size_t i, j;
-  size_t clcounts[19];
-  unsigned clcl[19];  /* Code length code lengths. */
-  unsigned clsymbols[19];
-  /* The order in which code length code lengths are encoded as per deflate. */
-  static const unsigned order[19] = {
-    16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15
-  };
-  int size_only = !out;
-  size_t result_size = 0;
+/* DEFLATE transmits code length codes in this order. */
+static const unsigned cl_order[19] = {
+  16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15
+};
 
-  for(i = 0; i < 19; i++) clcounts[i] = 0;
+typedef struct TreeWriter {
+  unsigned lengths[19];
+  unsigned symbols[19];
+  unsigned char* bp;
+  unsigned char** out;
+  size_t* outsize;
+} TreeWriter;
 
-  /* Trim zeros. */
-  while (hlit > 0 && ll_lengths[257 + hlit - 1] == 0) hlit--;
-  while (hdist > 0 && d_lengths[1 + hdist - 1] == 0) hdist--;
-  hlit2 = hlit + 257;
+static void WriteTreeCode(TreeWriter* w, unsigned symbol,
+                          unsigned extra, unsigned bits) {
+  AddHuffmanBits(w->symbols[symbol], w->lengths[symbol],
+                 w->bp, w->out, w->outsize);
+  if (bits) AddBits(extra, bits, w->bp, w->out, w->outsize);
+}
 
-  lld_total = hlit2 + hdist + 1;
-
-  for (i = 0; i < lld_total; i++) {
-    /* This is an encoding of a huffman tree, so now the length is a symbol */
-    unsigned char symbol = i < hlit2 ? ll_lengths[i] : d_lengths[i - hlit2];
-    unsigned count = 1;
-    if(use_16 || (symbol == 0 && (use_17 || use_18))) {
-      for (j = i + 1; j < lld_total && symbol ==
-          (j < hlit2 ? ll_lengths[j] : d_lengths[j - hlit2]); j++) {
-        count++;
+/* Use the same greedy splitting for sizing and writing runs. Bits 0, 1
+and 2 of mode enable repeat codes 16, 17 and 18, respectively. */
+static void EncodeRun(unsigned symbol, unsigned count, int mode,
+                      size_t* freq, TreeWriter* w) {
+  if (symbol == 0) {
+    if (mode & 4) {
+      while (count >= 11) {
+        unsigned n = count > 138 ? 138 : count;
+        if (w) WriteTreeCode(w, 18, n - 11, 7);
+        else freq[18]++;
+        count -= n;
       }
     }
-    i += count - 1;
-
-    /* Repetitions of zeroes */
-    if (symbol == 0 && count >= 3) {
-      if (use_18) {
-        while (count >= 11) {
-          unsigned count2 = count > 138 ? 138 : count;
-          if (!size_only) {
-            ZOPFLI_APPEND_DATA(18, &rle, &rle_size);
-            ZOPFLI_APPEND_DATA(count2 - 11, &rle_bits, &rle_bits_size);
-          }
-          clcounts[18]++;
-          count -= count2;
-        }
-      }
-      if (use_17) {
-        while (count >= 3) {
-          unsigned count2 = count > 10 ? 10 : count;
-          if (!size_only) {
-            ZOPFLI_APPEND_DATA(17, &rle, &rle_size);
-            ZOPFLI_APPEND_DATA(count2 - 3, &rle_bits, &rle_bits_size);
-          }
-          clcounts[17]++;
-          count -= count2;
-        }
-      }
-    }
-
-    /* Repetitions of any symbol */
-    if (use_16 && count >= 4) {
-      count--;  /* Since the first one is hardcoded. */
-      clcounts[symbol]++;
-      if (!size_only) {
-        ZOPFLI_APPEND_DATA(symbol, &rle, &rle_size);
-        ZOPFLI_APPEND_DATA(0, &rle_bits, &rle_bits_size);
-      }
+    if (mode & 2) {
       while (count >= 3) {
-        unsigned count2 = count > 6 ? 6 : count;
-        if (!size_only) {
-          ZOPFLI_APPEND_DATA(16, &rle, &rle_size);
-          ZOPFLI_APPEND_DATA(count2 - 3, &rle_bits, &rle_bits_size);
-        }
-        clcounts[16]++;
-        count -= count2;
+        unsigned n = count > 10 ? 10 : count;
+        if (w) WriteTreeCode(w, 17, n - 3, 3);
+        else freq[17]++;
+        count -= n;
       }
     }
+  }
+  if ((mode & 1) && count >= 4) {
+    /* Code 16 repeats the previous length, so write one explicitly. */
+    if (w) WriteTreeCode(w, symbol, 0, 0);
+    else freq[symbol]++;
+    count--;
+    while (count >= 3) {
+      unsigned n = count > 6 ? 6 : count;
+      if (w) WriteTreeCode(w, 16, n - 3, 2);
+      else freq[16]++;
+      count -= n;
+    }
+  }
+  if (w) {
+    while (count--) WriteTreeCode(w, symbol, 0, 0);
+  } else {
+    freq[symbol] += count;
+  }
+}
 
-    /* No or insufficient repetition */
-    clcounts[symbol] += count;
-    while (count > 0) {
-      if (!size_only) {
-        ZOPFLI_APPEND_DATA(symbol, &rle, &rle_size);
-        ZOPFLI_APPEND_DATA(0, &rle_bits, &rle_bits_size);
+/* Find the cheapest tree header. Scan the runs once for all eight modes.
+Only code 16 affects nonzero lengths, so they need just two histograms. */
+static size_t EncodeTree(const unsigned* ll_lengths, const unsigned* d_lengths,
+                         TreeWriter* w) {
+  unsigned lengths[286 + 30];
+  unsigned nlit = 286, ndist = 30;
+  size_t nonzero[2][19] = {{0}};
+  size_t counts[8][19] = {{0}};
+  unsigned cl[19], i, j, hclen, best_hclen = 0;
+  int mode, best_mode = 0;
+  size_t best = 0;
+
+  while (nlit > 257 && !ll_lengths[nlit - 1]) nlit--;
+  while (ndist > 1 && !d_lengths[ndist - 1]) ndist--;
+  memcpy(lengths, ll_lengths, nlit * sizeof(*lengths));
+  memcpy(lengths + nlit, d_lengths, ndist * sizeof(*lengths));
+
+  for (i = 0; i < nlit + ndist; i = j) {
+    unsigned symbol = lengths[i];
+    for (j = i + 1; j < nlit + ndist && lengths[j] == symbol; j++) {}
+    if (symbol) {
+      nonzero[0][symbol] += j - i;
+      EncodeRun(symbol, j - i, 1, nonzero[1], 0);
+    } else {
+      for (mode = 0; mode < 8; mode++) {
+        EncodeRun(0, j - i, mode, counts[mode], 0);
       }
-      count--;
     }
   }
 
-  ZopfliCalculateBitLengths(clcounts, 19, 7, clcl);
-  if (!size_only) ZopfliLengthsToSymbols(clcl, 19, 7, clsymbols);
-
-  hclen = 15;
-  /* Trim zeros. */
-  while (hclen > 0 && clcounts[order[hclen + 4 - 1]] == 0) hclen--;
-
-  if (!size_only) {
-    AddBits(hlit, 5, bp, out, outsize);
-    AddBits(hdist, 5, bp, out, outsize);
-    AddBits(hclen, 4, bp, out, outsize);
-
-    for (i = 0; i < hclen + 4; i++) {
-      AddBits(clcl[order[i]], 3, bp, out, outsize);
+  for (mode = 0; mode < 8; mode++) {
+    size_t* freq = counts[mode];
+    size_t size;
+    int prev;
+    for (i = 1; i <= 16; i++) freq[i] += nonzero[mode & 1][i];
+    for (prev = 0; prev < mode; prev++) {
+      if (!memcmp(freq, counts[prev], sizeof(counts[0]))) break;
     }
+    if (prev < mode) continue;  /* Same cost, retain the first encoding. */
 
-    for (i = 0; i < rle_size; i++) {
-      unsigned symbol = clsymbols[rle[i]];
-      AddHuffmanBits(symbol, clcl[rle[i]], bp, out, outsize);
-      /* Extra bits. */
-      if (rle[i] == 16) AddBits(rle_bits[i], 2, bp, out, outsize);
-      else if (rle[i] == 17) AddBits(rle_bits[i], 3, bp, out, outsize);
-      else if (rle[i] == 18) AddBits(rle_bits[i], 7, bp, out, outsize);
+    ZopfliCalculateBitLengths(freq, 19, 7, cl);
+    hclen = 19;
+    while (hclen > 4 && !freq[cl_order[hclen - 1]]) hclen--;
+    size = 14 + 3 * hclen + 2 * freq[16] + 3 * freq[17] + 7 * freq[18];
+    for (i = 0; i < 19; i++) size += freq[i] * cl[i];
+    if (!best || size < best) {
+      best = size;
+      best_mode = mode;
+      best_hclen = hclen;
+      if (w) memcpy(w->lengths, cl, sizeof(cl));
     }
   }
 
-  result_size += 14;  /* hlit, hdist, hclen bits */
-  result_size += (hclen + 4) * 3;  /* clcl bits */
-  for(i = 0; i < 19; i++) {
-    result_size += clcl[i] * clcounts[i];
+  if (w) {
+    ZopfliLengthsToSymbols(w->lengths, 19, 7, w->symbols);
+    AddBits(nlit - 257, 5, w->bp, w->out, w->outsize);
+    AddBits(ndist - 1, 5, w->bp, w->out, w->outsize);
+    AddBits(best_hclen - 4, 4, w->bp, w->out, w->outsize);
+    for (i = 0; i < best_hclen; i++) {
+      AddBits(w->lengths[cl_order[i]], 3, w->bp, w->out, w->outsize);
+    }
+    for (i = 0; i < nlit + ndist; i = j) {
+      for (j = i + 1; j < nlit + ndist && lengths[j] == lengths[i]; j++) {}
+      EncodeRun(lengths[i], j - i, best_mode, 0, w);
+    }
   }
-  /* Extra bits. */
-  result_size += clcounts[16] * 2;
-  result_size += clcounts[17] * 3;
-  result_size += clcounts[18] * 7;
-
-  /* Note: in case of "size_only" these are null pointers so no effect. */
-  free(rle);
-  free(rle_bits);
-
-  return result_size;
+  return best;
 }
 
 static void AddDynamicTree(const unsigned* ll_lengths,
                            const unsigned* d_lengths,
                            unsigned char* bp,
                            unsigned char** out, size_t* outsize) {
-  int i;
-  int best = 0;
-  size_t bestsize = 0;
-
-  for(i = 0; i < 8; i++) {
-    size_t size = EncodeTree(ll_lengths, d_lengths,
-                             i & 1, i & 2, i & 4,
-                             0, 0, 0);
-    if (bestsize == 0 || size < bestsize) {
-      bestsize = size;
-      best = i;
-    }
-  }
-
-  EncodeTree(ll_lengths, d_lengths,
-             best & 1, best & 2, best & 4,
-             bp, out, outsize);
-}
-
-/*
-Gives the exact size of the tree, in bits, as it will be encoded in DEFLATE.
-*/
-static size_t CalculateTreeSize(const unsigned* ll_lengths,
-                                const unsigned* d_lengths) {
-  size_t result = 0;
-  int i;
-
-  for(i = 0; i < 8; i++) {
-    size_t size = EncodeTree(ll_lengths, d_lengths,
-                             i & 1, i & 2, i & 4,
-                             0, 0, 0);
-    if (result == 0 || size < result) result = size;
-  }
-
-  return result;
+  TreeWriter w;
+  w.bp = bp;
+  w.out = out;
+  w.outsize = outsize;
+  EncodeTree(ll_lengths, d_lengths, &w);
 }
 
 /*
@@ -535,7 +485,7 @@ static double TryOptimizeHuffmanForRle(
   double treesize2;
   double datasize2;
 
-  treesize = CalculateTreeSize(ll_lengths, d_lengths);
+  treesize = EncodeTree(ll_lengths, d_lengths, 0);
   datasize = CalculateBlockSymbolSizeGivenCounts(ll_counts, d_counts,
       ll_lengths, d_lengths, lz77, lstart, lend);
 
@@ -547,7 +497,7 @@ static double TryOptimizeHuffmanForRle(
   ZopfliCalculateBitLengths(d_counts2, ZOPFLI_NUM_D, 15, d_lengths2);
   PatchDistanceCodesForBuggyDecoders(d_lengths2);
 
-  treesize2 = CalculateTreeSize(ll_lengths2, d_lengths2);
+  treesize2 = EncodeTree(ll_lengths2, d_lengths2, 0);
   datasize2 = CalculateBlockSymbolSizeGivenCounts(ll_counts, d_counts,
       ll_lengths2, d_lengths2, lz77, lstart, lend);
 
