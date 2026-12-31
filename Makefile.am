@@ -32,6 +32,11 @@ zopfli_SOURCES = \
 	zopfli/zopfli.h \
 	zopfli/zopfli_lib.c
 
+# These objects share the block state and its embedded match cache.
+zopfli/blocksplitter.$(OBJEXT) zopfli/deflate.$(OBJEXT) \
+zopfli/lz77.$(OBJEXT) zopfli/squeeze.$(OBJEXT): zopfli/lz77.h zopfli/cache.h zopfli/util.h
+zopfli/cache.$(OBJEXT): zopfli/cache.h zopfli/util.h
+
 advzip_SOURCES = \
 	rezip.cc \
 	zip.cc \
