@@ -3,6 +3,8 @@
  * Copyright (c) 2026 Parker Loflin. MIT license, see COPYING.
  */
 #include "block.h"
+#include <limits.h>
+#include <zlib.h>
 
 enum {
 	REGION = 1 << 20, OPTIONS = 8 * REGION, BLOCKS = 2048,
@@ -677,21 +679,48 @@ enum zmash_result zmash_deflate(const unsigned char* input, size_t len,
 	return result;
 }
 
-enum zmash_result zmash_zlib(const unsigned char* input, size_t len,
-	unsigned char* output, size_t* size)
+/* RFC 1950 wrapper shared by all three levels. */
+typedef enum zmash_result (*compress_fn)(const unsigned char*, size_t, unsigned char*, size_t*);
+
+static enum zmash_result wrap_zlib(const unsigned char* input, size_t len,
+	unsigned char* output, size_t* size, compress_fn encode, unsigned flags)
 {
 	if (*size < 8)
 		return ZMASH_NO_SPACE;
 	size_t n = *size - 6;
-	enum zmash_result result = zmash_deflate(input, len, output + 2, &n);
+	enum zmash_result result = encode(input, len, output + 2, &n);
 	if (result != ZMASH_OK)
 		return result;
 
 	output[0] = 0x78;
-	output[1] = 0xda;
-	uint32_t sum = libdeflate_adler32(1, input, len);
+	output[1] = flags;
+	uLong sum = 1;
+	while (len) {
+		uInt part = len > UINT_MAX ? UINT_MAX : (uInt)len;
+		sum = adler32(sum, input, part);
+		input += part;
+		len -= part;
+	}
 	for (unsigned i = 0; i < 4; ++i)
 		output[n + 2 + i] = sum >> (24 - 8 * i);
 	*size = n + 6;
 	return ZMASH_OK;
+}
+
+enum zmash_result zmash4_zlib(const unsigned char* input, size_t len,
+	unsigned char* output, size_t* size)
+{
+	return wrap_zlib(input, len, output, size, zmash4_deflate, 0x5e);
+}
+
+enum zmash_result zmash9_zlib(const unsigned char* input, size_t len,
+	unsigned char* output, size_t* size)
+{
+	return wrap_zlib(input, len, output, size, zmash9_deflate, 0xda);
+}
+
+enum zmash_result zmash_zlib(const unsigned char* input, size_t len,
+	unsigned char* output, size_t* size)
+{
+	return wrap_zlib(input, len, output, size, zmash_deflate, 0xda);
 }

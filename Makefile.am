@@ -1,25 +1,10 @@
 bin_PROGRAMS = advzip advpng advmng advdef
 
-libdeflate_SOURCES = \
-	libdeflate/arm/cpu_features.c \
-	libdeflate/x86/cpu_features.c \
-	libdeflate/adler32.c \
-	libdeflate/crc32.c \
-	libdeflate/deflate_compress.c\
-	libdeflate/deflate_decompress.c \
-	libdeflate/gzip_compress.c \
-	libdeflate/gzip_decompress.c \
-	libdeflate/utils.c \
-	libdeflate/zlib_compress.c \
-	libdeflate/zlib_decompress.c
-
-libdeflate/deflate_compress.$(OBJEXT): libdeflate/find_min_cost_path_template.h \
-	libdeflate/x86/find_min_cost_path.h libdeflate/arm/find_min_cost_path.h
-
-zmash_SOURCES = zmash/zmash.c zmash/middle.c
+zmash_SOURCES = zmash/zmash.c zmash/middle.c zmash/passes.c
 
 zmash/zmash.$(OBJEXT): zmash/zmash.h zmash/block.h zmash/paths.h
-zmash/middle.$(OBJEXT): zmash/zmash.h zmash/block.h zmash/middle_paths.h
+zmash/middle.$(OBJEXT): zmash/zmash.h zmash/block.h zmash/middle.h zmash/middle_paths.h
+zmash/passes.$(OBJEXT): zmash/zmash.h zmash/block.h zmash/middle.h zmash/ways.h
 
 zopfli_SOURCES = \
 	zopfli/blocksplitter.c \
@@ -52,7 +37,6 @@ advzip_SOURCES = \
 	getopt.c \
 	snprintf.c \
 	portable.c \
-	$(libdeflate_SOURCES) \
 	$(zmash_SOURCES) \
 	$(zopfli_SOURCES)
 
@@ -70,7 +54,6 @@ advpng_SOURCES = \
 	lib/png.c \
 	lib/error.c \
 	lib/snstring.c \
-	$(libdeflate_SOURCES) \
 	$(zmash_SOURCES) \
 	$(zopfli_SOURCES)
 
@@ -91,7 +74,6 @@ advmng_SOURCES = \
 	lib/mng.c \
 	lib/error.c \
 	lib/snstring.c \
-	$(libdeflate_SOURCES) \
 	$(zmash_SOURCES) \
 	$(zopfli_SOURCES)
 
@@ -110,7 +92,6 @@ advdef_SOURCES = \
 	lib/snstring.c \
 	lib/png.c \
 	lib/mng.c \
-	$(libdeflate_SOURCES) \
 	$(zmash_SOURCES) \
 	$(zopfli_SOURCES)
 
@@ -124,10 +105,6 @@ EXTRA_DIST = \
 	doc/advdef.1 doc/advzip.1 doc/advpng.1 doc/advmng.1 doc/history.1 doc/readme.1 doc/authors.1 doc/install.1 \
 	doc/advdef.txt doc/advzip.txt doc/advpng.txt doc/advmng.txt doc/history.txt doc/readme.txt doc/authors.txt doc/install.txt \
 	autogen.sh autover.sh \
-	libdeflate/README \
-	libdeflate/README.md \
-	libdeflate/COPYING \
-	libdeflate/NEWS.md \
 	zmash/README \
 	zmash/COPYING \
 	zopfli/README \
@@ -164,40 +141,9 @@ noinst_HEADERS = \
 	lib/error.h \
 	lib/snstring.h \
 	lib/extra.h \
-	libdeflate/arm/adler32_impl.h \
-	libdeflate/arm/cpu_features.h \
-	libdeflate/arm/crc32_impl.h \
-	libdeflate/arm/crc32_pmull_helpers.h \
-	libdeflate/arm/crc32_pmull_wide.h \
-	libdeflate/arm/decompress_impl.h \
-	libdeflate/arm/find_min_cost_path.h \
-	libdeflate/arm/matchfinder_impl.h \
-	libdeflate/riscv/matchfinder_impl.h \
-	libdeflate/x86/adler32_impl.h \
-	libdeflate/x86/adler32_template.h \
-	libdeflate/x86/cpu_features.h \
-	libdeflate/x86/crc32_impl.h \
-	libdeflate/x86/crc32_pclmul_template.h \
-	libdeflate/x86/decompress_impl.h \
-	libdeflate/x86/find_min_cost_path.h \
-	libdeflate/x86/matchfinder_impl.h \
-	libdeflate/bt_matchfinder.h \
-	libdeflate/common_defs.h \
-	libdeflate/cpu_features_common.h \
-	libdeflate/crc32_multipliers.h \
-	libdeflate/crc32_tables.h \
-	libdeflate/decompress_template.h \
-	libdeflate/deflate_compress.h \
-	libdeflate/deflate_constants.h \
-	libdeflate/find_min_cost_path_template.h \
-	libdeflate/gzip_constants.h \
-	libdeflate/hc_matchfinder.h \
-	libdeflate/ht_matchfinder.h \
-	libdeflate/lib_common.h \
-	libdeflate/libdeflate.h \
-	libdeflate/matchfinder_common.h \
-	libdeflate/zlib_constants.h \
 	zmash/block.h \
+	zmash/middle.h \
+	zmash/ways.h \
 	zmash/middle_paths.h \
 	zmash/paths.h \
 	zmash/zmash.h \

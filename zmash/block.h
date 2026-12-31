@@ -3,7 +3,6 @@
 #define ZMASH_BLOCK_H
 
 #include "zmash.h"
-#include "../libdeflate/libdeflate.h"
 
 #include <stdint.h>
 #include <stdlib.h>
@@ -221,7 +220,7 @@ static inline uint64_t zmash_header_size(struct encoder* b)
 	return bits;
 }
 
-static uint64_t zmash_size_with(const struct encoder* b, const uint32_t* counts, const uint8_t* lens)
+static inline uint64_t zmash_size_with(const struct encoder* b, const uint32_t* counts, const uint8_t* lens)
 {
 	uint64_t size = 0;
 	for (unsigned i = 0; i < SYMBOLS; ++i)

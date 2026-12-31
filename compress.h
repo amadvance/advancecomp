@@ -21,14 +21,6 @@
 #ifndef __COMPRESS_H
 #define __COMPRESS_H
 
-extern "C" {
-#include "libdeflate/libdeflate.h"
-}
-
-extern "C" {
-#include "zopfli/zopfli.h"
-}
-
 #if USE_BZIP2
 #include <bzlib.h>
 #endif
@@ -46,11 +38,6 @@ bool decompress_bzip2(const unsigned char* in_data, unsigned in_size, unsigned c
 bool decompress_rfc1950_zlib(const unsigned char* in_data, unsigned in_size, unsigned char* out_data, unsigned out_size);
 bool compress_rfc1950_zlib(const unsigned char* in_data, unsigned in_size, unsigned char* out_data, unsigned& out_size, int compression_level, int strategy, int mem_level);
 
-#define LIBDEFLATE_LEVEL_MAX 12 /**< Maximum compression level of libdeflate */
-
-bool compress_deflate_libdeflate(const unsigned char* in_data, unsigned in_size, unsigned char* out_data, unsigned& out_size, int compression_level);
-bool compress_rfc1950_libdeflate(const unsigned char* in_data, unsigned in_size, unsigned char* out_data, unsigned& out_size, int compression_level);
-
 enum shrink_level_t {
 	shrink_none,
 	shrink_fast,
@@ -63,11 +50,6 @@ struct shrink_t {
 	enum shrink_level_t level;
 	unsigned iter;
 };
-
-/**
- * Get the number of zopfli iterations for shrink_insane.
- */
-unsigned zopfli_iterations(shrink_t level);
 
 bool compress_zlib(shrink_t level, unsigned char* out_data, unsigned& out_size, const unsigned char* in_data, unsigned in_size);
 bool compress_deflate(shrink_t level, unsigned char* out_data, unsigned& out_size, const unsigned char* in_data, unsigned in_size);

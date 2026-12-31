@@ -385,62 +385,9 @@ static void mng_write_move(adv_fz* f, unsigned* fc, int shift_x, int shift_y)
 	}
 }
 
-/*
- * Fast choice between the delta and the replacement image.
- *
- * Every frame can be stored in two ways:
- *  - as a "block pixel addition" delta image, containing the byte by byte
- *    difference from the previous frame;
- *  - as a "block pixel replacement" image, containing the new pixels.
- * The smaller one is written, but it's not known which one in advance.
- * The simple solution is to compress both and compare the sizes, but with
- * the high compression levels this means doing twice the most expensive
- * operation of the whole program.
- *
- * Instead, both the versions are first compressed with a fast libdeflate
- * level. If one of the two is smaller than the other by a clear margin,
- * only that one is compressed with the requested level. Otherwise the
- * test is not decisive and both are compressed as before.
- *
- * The values used were chosen measuring 1845 frames of five MNG files with
- * different content (scrolling, fixed screens, scene changes):
- *  - The fast levels 1, 4, 6 and 9 of libdeflate all predict well which one
- *    is smaller at level 12. A wrong prediction happens only when the two
- *    sizes at level 12 are very close, and the largest error seen requires
- *    a margin of 12.2% at level 1, 6.6% at level 4, 6.3% at level 6 and
- *    6.9% at level 9.
- *  - Level 4 with a 10% margin, about 1.5 times the largest error seen,
- *    made no wrong choice, and saved about 47% of the compression time.
- *    The fast compression costs only about 1-2% of the level 12 one.
- *  - The margin must not be too large. In some files the replacement image
- *    always wins, but only by 10-30%. With a 20% margin the saving there
- *    drops from 49% to 40%, and with a 50% margin it disappears.
- *  - The order 0 entropy, even if cheaper, is not usable as a predictor.
- *    It ignores repeated sequences, and in some files it picks the wrong
- *    image for every frame.
- *
- * Even with a wrong choice the result is still a valid MNG, only slightly
- * larger. And since a wrong choice is possible only when the two fast sizes
- * are within the margin, the two final sizes are also expected to be close.
- *
- * The measures above were done with the normal level (libdeflate level 12).
- * The test is used also with the extra and insane levels,
- * because they are all deflate compressors that rank the two images in the
- * same way, and being even slower, the saving is even larger.
- * It's not used with the none and fast levels, where the compression costs
- * about as much as the test itself.
- */
-
-/**
- * Compression level of libdeflate used for the fast test.
- */
-#define MNG_CHOICE_LEVEL 4
-
-/**
- * Margin required to consider the fast test decisive, in percentage.
- * One image is chosen only if its fast size multiplied by (100 + MARGIN) / 100
- * is still smaller than the fast size of the other.
- */
+/* Compare the delta and replacement images with zmash level 4. Only
+ * skip the second full compression if the initial sizes differ clearly.
+ * With -1 this would repeat the same work, so use both results directly. */
 #define MNG_CHOICE_MARGIN 10
 
 enum mng_choice_t {
@@ -461,7 +408,8 @@ static unsigned mng_choice_size(const unsigned char* fil_ptr, unsigned fil_size)
 	z_size = oversize_zlib(fil_size);
 	z_ptr = data_alloc(z_size);
 
-	if (!compress_rfc1950_libdeflate(fil_ptr, fil_size, z_ptr, z_size, MNG_CHOICE_LEVEL))
+	shrink_t fast = { shrink_fast, 0 };
+	if (!compress_zlib(fast, z_ptr, z_size, fil_ptr, fil_size))
 		return 0;
 
 	return z_size;

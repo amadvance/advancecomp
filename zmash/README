@@ -1,4 +1,4 @@
-C translation of the in-memory level 4 and 10 compressors from zmash
+C translation of the in-memory level 4, 9 and 10 compressors from zmash
 https://github.com/ptweezy/zmash
 Commit d9d7f2dbda0d36a934df67d9e6b144bd386f0d90
 Copyright (c) 2026 Parker Loflin. Distributed under the MIT license (COPYING).
@@ -7,10 +7,16 @@ Level 4 uses src/deflate/middle/ with 16 lanes per SIMD vector. The
 scalar fallback runs the same search one lane at a time. Small inputs and
 highly repetitive data use the small/ and repeats.rs algorithms.
 
+Level 9 uses middle/rows.rs, passes.rs and ways.rs. It samples 4 KiB
+groups backwards and encodes them forwards. SSE4.1 and NEON compare
+the costs of lengths 3 to 16 in two vectors. The scalar implementation
+uses the same two passes, match choices and tie breaking. Levels 4 and
+9 share the queue that combines adjacent groups into DEFLATE blocks.
+
 The level 10 match finder, seven passes over four paths and code length optimizer
 come from src/deflate/best/. The block encoder implements the subset of
-src/deflate/ used by both levels, with a scalar bit writer. The zlib wrapper
-uses AdvanceCOMP's bundled libdeflate for Adler-32.
+src/deflate/ used by all three levels, with a scalar bit writer. The zlib wrapper
+uses zlib's adler32().
 
 The level 10 path search processes four 32-bit costs together. On x86, GCC and
 Clang select SSE4.1 at runtime, with an SSE2 fallback for level 10.

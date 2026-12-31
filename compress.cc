@@ -24,6 +24,10 @@
 #include "data.h"
 #include "zmash/zmash.h"
 
+extern "C" {
+#include "zopfli/zopfli.h"
+}
+
 #include <new>
 
 bool decompress_deflate_zlib(const unsigned char* in_data, unsigned in_size, unsigned char* out_data, unsigned out_size)
@@ -183,42 +187,6 @@ bool compress_rfc1950_zlib(const unsigned char* in_data, unsigned in_size, unsig
 	return true;
 }
 
-bool compress_deflate_libdeflate(const unsigned char* in_data, unsigned in_size, unsigned char* out_data, unsigned& out_size, int compression_level)
-{
-	struct libdeflate_compressor* compressor;
-
-	compressor = libdeflate_alloc_compressor(compression_level);
-	if (!compressor)
-		throw std::bad_alloc();
-
-	out_size = libdeflate_deflate_compress(compressor, in_data, in_size, out_data, out_size);
-
-	libdeflate_free_compressor(compressor);
-
-	if (!out_size)
-		return false;
-
-	return true;
-}
-
-bool compress_rfc1950_libdeflate(const unsigned char* in_data, unsigned in_size, unsigned char* out_data, unsigned& out_size, int compression_level)
-{
-	struct libdeflate_compressor* compressor;
-
-	compressor = libdeflate_alloc_compressor(compression_level);
-	if (!compressor)
-		throw std::bad_alloc();
-
-	out_size = libdeflate_zlib_compress(compressor, in_data, in_size, out_data, out_size);
-
-	libdeflate_free_compressor(compressor);
-
-	if (!out_size)
-		return false;
-
-	return true;
-}
-
 #if USE_BZIP2
 bool decompress_bzip2(const unsigned char* in_data, unsigned in_size, unsigned char* out_data, unsigned out_size)
 {
@@ -234,188 +202,70 @@ bool decompress_bzip2(const unsigned char* in_data, unsigned in_size, unsigned c
 }
 #endif
 
-unsigned zopfli_iterations(shrink_t level)
+static bool compress_buffer(shrink_t level, bool zlib_format, unsigned char* out_data, unsigned& out_size, const unsigned char* in_data, unsigned in_size)
 {
-	return level.iter > 15 ? level.iter : 15;
-}
-
-static bool compress_fast(bool zlib_format, unsigned char* out_data, unsigned& out_size, const unsigned char* in_data, unsigned in_size)
-{
-	size_t size = out_size;
-	zmash_result result = zlib_format
-		? zmash4_zlib(in_data, in_size, out_data, &size)
-		: zmash4_deflate(in_data, in_size, out_data, &size);
-	if (result == ZMASH_NO_MEMORY)
-		throw std::bad_alloc();
-	if (result != ZMASH_OK)
-		return false;
-	out_size = size;
-	return true;
-}
-
-static bool compress_extra(bool zlib_format, unsigned char* out_data, unsigned& out_size, const unsigned char* in_data, unsigned in_size)
-{
-	// Give libdeflate the full buffer. It can need more space than its final size.
-	data_ptr data(data_alloc(out_size));
-	unsigned size = out_size;
-	bool done = zlib_format
-		? compress_rfc1950_libdeflate(in_data, in_size, data, size, LIBDEFLATE_LEVEL_MAX)
-		: compress_deflate_libdeflate(in_data, in_size, data, size, LIBDEFLATE_LEVEL_MAX);
-	if (done) {
-		memcpy(out_data, data, size);
-		out_size = size;
+	if (level.level == shrink_none) {
+		return zlib_format
+			? compress_rfc1950_zlib(in_data, in_size, out_data, out_size, Z_NO_COMPRESSION, Z_DEFAULT_STRATEGY, MAX_MEM_LEVEL)
+			: compress_deflate_zlib(in_data, in_size, out_data, out_size, Z_NO_COMPRESSION, Z_DEFAULT_STRATEGY, MAX_MEM_LEVEL);
 	}
 
-	size_t zmash_size = out_size;
-	zmash_result result = zlib_format
-		? zmash_zlib(in_data, in_size, data, &zmash_size)
-		: zmash_deflate(in_data, in_size, data, &zmash_size);
+	// Levels -3 and -4 keep the level 9 stream unless they can improve it.
+	size_t size = out_size;
+	zmash_result result;
+	if (level.level == shrink_fast) {
+		result = zlib_format
+			? zmash4_zlib(in_data, in_size, out_data, &size)
+			: zmash4_deflate(in_data, in_size, out_data, &size);
+	} else {
+		result = zlib_format
+			? zmash9_zlib(in_data, in_size, out_data, &size)
+			: zmash9_deflate(in_data, in_size, out_data, &size);
+	}
 	if (result == ZMASH_NO_MEMORY)
 		throw std::bad_alloc();
-	if (result == ZMASH_OK && (!done || zmash_size < out_size)) {
-		memcpy(out_data, data, zmash_size);
-		out_size = zmash_size;
-		done = true;
+	bool done = result == ZMASH_OK;
+	if (done)
+		out_size = size;
+
+	if (level.level == shrink_extra) {
+		data_ptr data(data_alloc(out_size));
+		size = out_size;
+		result = zlib_format
+			? zmash_zlib(in_data, in_size, data, &size)
+			: zmash_deflate(in_data, in_size, data, &size);
+		if (result == ZMASH_NO_MEMORY)
+			throw std::bad_alloc();
+		if (result == ZMASH_OK && (!done || size < out_size)) {
+			memcpy(out_data, data, size);
+			out_size = size;
+			done = true;
+		}
+	} else if (level.level == shrink_insane) {
+		ZopfliOptions options;
+		ZopfliInitOptions(&options);
+		options.numiterations = level.iter > 15 ? level.iter : 15;
+		unsigned char* data = 0;
+		size = 0;
+		ZopfliCompress(&options, zlib_format ? ZOPFLI_FORMAT_ZLIB : ZOPFLI_FORMAT_DEFLATE, in_data, in_size, &data, &size);
+		if (size < out_size || (!done && size == out_size)) {
+			memcpy(out_data, data, size);
+			out_size = size;
+			done = true;
+		}
+		free(data);
 	}
 	return done;
 }
 
 bool compress_zlib(shrink_t level, unsigned char* out_data, unsigned& out_size, const unsigned char* in_data, unsigned in_size)
 {
-	/* if no compressor succeeds, the output is not set */
-	bool done = false;
-
-	if (level.level == shrink_fast)
-		return compress_fast(true, out_data, out_size, in_data, in_size);
-
-	if (level.level == shrink_extra)
-		return compress_extra(true, out_data, out_size, in_data, in_size);
-
-	if (level.level == shrink_insane) {
-		ZopfliOptions opt_zopfli;
-		unsigned char* data;
-		size_t size;
-
-		ZopfliInitOptions(&opt_zopfli);
-		opt_zopfli.numiterations = zopfli_iterations(level);
-
-		size = 0;
-		data = 0;
-
-		ZopfliCompress(&opt_zopfli, ZOPFLI_FORMAT_ZLIB, in_data, in_size, &data, &size);
-
-		if (size < out_size) {
-			memcpy(out_data, data, size);
-			out_size = static_cast<unsigned>(size);
-			done = true;
-		}
-
-		free(data);
-	}
-
-	// note that in some case, libdeflate is better than zopfli
-	if (level.level == shrink_normal || level.level == shrink_insane) {
-		unsigned char* data;
-		unsigned size;
-
-		size = out_size;
-		data = data_alloc(size);
-
-		if (compress_rfc1950_libdeflate(in_data, in_size, data, size, LIBDEFLATE_LEVEL_MAX)) {
-			memcpy(out_data, data, size);
-			out_size = size;
-			done = true;
-		}
-
-		data_free(data);
-	}
-
-	if (level.level == shrink_none) {
-		unsigned char* data;
-		unsigned size;
-
-		size = out_size;
-		data = data_alloc(size);
-
-		if (compress_rfc1950_zlib(in_data, in_size, data, size, Z_NO_COMPRESSION, Z_DEFAULT_STRATEGY, MAX_MEM_LEVEL)) {
-			memcpy(out_data, data, size);
-			out_size = size;
-			done = true;
-		}
-
-		data_free(data);
-	}
-
-	return done;
+	return compress_buffer(level, true, out_data, out_size, in_data, in_size);
 }
 
 bool compress_deflate(shrink_t level, unsigned char* out_data, unsigned& out_size, const unsigned char* in_data, unsigned in_size)
 {
-	/* if no compressor succeeds, the output is not set */
-	bool done = false;
-
-	if (level.level == shrink_fast)
-		return compress_fast(false, out_data, out_size, in_data, in_size);
-
-	if (level.level == shrink_extra)
-		return compress_extra(false, out_data, out_size, in_data, in_size);
-
-	if (level.level == shrink_insane) {
-		ZopfliOptions opt_zopfli;
-		unsigned char* data;
-		size_t size;
-
-		ZopfliInitOptions(&opt_zopfli);
-		opt_zopfli.numiterations = zopfli_iterations(level);
-
-		size = 0;
-		data = 0;
-
-		ZopfliCompress(&opt_zopfli, ZOPFLI_FORMAT_DEFLATE, in_data, in_size, &data, &size);
-
-		if (size < out_size) {
-			memcpy(out_data, data, size);
-			out_size = static_cast<unsigned>(size);
-			done = true;
-		}
-
-		free(data);
-	}
-
-	// note that in some case, libdeflate is better than zopfli
-	if (level.level == shrink_normal || level.level == shrink_insane) {
-		unsigned char* data;
-		unsigned size;
-
-		size = out_size;
-		data = data_alloc(size);
-
-		if (compress_deflate_libdeflate(in_data, in_size, data, size, LIBDEFLATE_LEVEL_MAX)) {
-			memcpy(out_data, data, size);
-			out_size = size;
-			done = true;
-		}
-
-		data_free(data);
-	}
-
-	if (level.level == shrink_none) {
-		unsigned char* data;
-		unsigned size;
-
-		size = out_size;
-		data = data_alloc(size);
-
-		if (compress_deflate_zlib(in_data, in_size, data, size, Z_NO_COMPRESSION, Z_DEFAULT_STRATEGY, MAX_MEM_LEVEL)) {
-			memcpy(out_data, data, size);
-			out_size = size;
-			done = true;
-		}
-
-		data_free(data);
-	}
-
-	return done;
+	return compress_buffer(level, false, out_data, out_size, in_data, in_size);
 }
 
 unsigned oversize_deflate(unsigned size)

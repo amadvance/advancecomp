@@ -153,67 +153,16 @@ bool zip_entry::shrink(shrink_t level)
 	c0_fla = info.general_purpose_bit_flag;
 
 	if (level.level != shrink_none) {
-		// test compressed data
-		data_ptr c1_data;
-		unsigned c1_size;
-		unsigned c1_ver;
-		unsigned c1_met;
-		unsigned c1_fla;
-
-		if (level.level == shrink_insane) {
-			ZopfliOptions opt_zopfli;
-			unsigned char* zopfli_data;
-			size_t size;
-
-			ZopfliInitOptions(&opt_zopfli);
-			opt_zopfli.numiterations = zopfli_iterations(level);
-
-			zopfli_data = 0;
-			c1_size = 0;
-			c1_ver = 20;
-			c1_met = ZIP_METHOD_DEFLATE;
-			c1_fla = ZIP_GEN_FLAGS_DEFLATE_MAXIMUM;
-
-			size = c1_size;
-			ZopfliCompress(&opt_zopfli, ZOPFLI_FORMAT_DEFLATE, uncompressed_data, uncompressed_size_get(), &zopfli_data, &size);
-			c1_data = zopfli_data;
-			c1_size = size;
-
-			if (got(c0_data, c0_size, c0_met, c1_data, c1_size, c1_met, false, false)) {
-				c0_data = c1_data;
-				c0_size = c1_size;
-				c0_ver = c1_ver;
-				c0_met = c1_met;
-				c0_fla = c1_fla;
-				modify = true;
-			} else {
-				c1_data = 0;
-			}
-		}
-
-		// Zopfli was already tried above for the insane level.
-		c1_data = data_alloc(uncompressed_size_get());
-		c1_size = uncompressed_size_get();
-		c1_ver = 20;
-		c1_met = ZIP_METHOD_DEFLATE;
-		c1_fla = ZIP_GEN_FLAGS_DEFLATE_MAXIMUM;
-
-		bool compressed = level.level == shrink_extra || level.level == shrink_fast
-			? compress_deflate(level, c1_data, c1_size, uncompressed_data, uncompressed_size_get())
-			: compress_deflate_libdeflate(uncompressed_data, uncompressed_size_get(), c1_data, c1_size, LIBDEFLATE_LEVEL_MAX);
-		if (!compressed) {
-			c1_data = 0;
-		}
-
-		if (got(c0_data, c0_size, c0_met, c1_data, c1_size, c1_met, true, level.level == shrink_none)) {
-			c0_data = c1_data;
-			c0_size = c1_size;
-			c0_ver = c1_ver;
-			c0_met = c1_met;
-			c0_fla = c1_fla;
+		unsigned size = uncompressed_size_get();
+		data_ptr compressed(data_alloc(size));
+		if (compress_deflate(level, compressed, size, uncompressed_data, uncompressed_size_get())
+			&& got(c0_data, c0_size, c0_met, compressed, size, ZIP_METHOD_DEFLATE, true, false)) {
+			c0_data = compressed;
+			c0_size = size;
+			c0_ver = 20;
+			c0_met = ZIP_METHOD_DEFLATE;
+			c0_fla = ZIP_GEN_FLAGS_DEFLATE_MAXIMUM;
 			modify = true;
-		} else {
-			c1_data = 0;
 		}
 	}
 

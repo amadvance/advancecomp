@@ -13,10 +13,7 @@ Description
 	The main purpose of this utility is to recompress and test
 	the zip archives to get the smallest possible size.
 
-	The default compression level uses libdeflate.
-	This implementation generally gives 5-10% more compression
-	than the zLib Deflate implementation, and it's also
-	generally faster.
+	The default compression level uses zmash at level 9.
 
 	The archives created with the experimental -N option of the
 	previous versions are not supported anymore. To convert them, use
@@ -67,19 +64,18 @@ Options
 		Set the compression level to "fast" using zmash at level 4.
 
 	-2, --shrink-normal
-		Set the compression level to "normal" using the libdeflate
-		compressor.
+		Set the compression level to "normal" using zmash at level 9.
 		This is the default level of compression.
 
 	-3, --shrink-extra
-		Set the compression level to "extra". Try zmash at level 10
-		and libdeflate at its maximum level and keep the smaller
-		result. The -i option has no effect at this level.
+		Set the compression level to "extra". Try zmash at levels 9
+		and 10 and keep the smaller result. The -i option has no
+		effect at this level.
 
 	-4, --shrink-insane
 		Set the compression level to "insane". Try zopfli with
-		15 iterations and libdeflate at its maximum level and
-		keep the smaller result.
+		15 iterations and zmash at level 9 and keep the smaller
+		result.
 
 	-i, --iter N
 		Set the number of zopfli iterations for -4 only.

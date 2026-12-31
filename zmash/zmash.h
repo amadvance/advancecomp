@@ -1,4 +1,4 @@
-/* zmash levels 4 and 10. Copyright (c) 2026 Parker Loflin. MIT, see COPYING. */
+/* zmash levels 4, 9 and 10. Copyright (c) 2026 Parker Loflin. MIT, see COPYING. */
 #ifndef ZMASH_H
 #define ZMASH_H
 
@@ -19,6 +19,12 @@ enum zmash_result {
 enum zmash_result zmash4_deflate(const unsigned char* input, size_t len,
 	unsigned char* output, size_t* size);
 enum zmash_result zmash4_zlib(const unsigned char* input, size_t len,
+	unsigned char* output, size_t* size);
+
+/* Level 9. */
+enum zmash_result zmash9_deflate(const unsigned char* input, size_t len,
+	unsigned char* output, size_t* size);
+enum zmash_result zmash9_zlib(const unsigned char* input, size_t len,
 	unsigned char* output, size_t* size);
 
 /* Level 10. */

@@ -2,36 +2,13 @@
  * zmash level 4, translated from Rust for AdvanceCOMP.
  * Copyright (c) 2026 Parker Loflin. MIT license, see COPYING.
  */
-#include "block.h"
+#include "middle.h"
 
 enum {
 	HISTORY = WINDOW + 16, SMALL = 4096, LANES = 32, ROWS = 256, TILE = 16, CHUNK = ROWS * LANES,
-	PART = 2 * CHUNK, PIECES = 16, CAPACITY = 65536, LONGS = CHUNK / 4,
+	PART = 2 * CHUNK, LONGS = CHUNK / 4,
 	MAX_PIECE = 1 << 21, MID = 176
 };
-
-/* A piece has its own histogram until we decide which neighbors to join.
- * Matches use positions relative to the beginning of the queue. */
-struct piece {
-	Counts counts;
-	unsigned end, words, matches, estimate, gain;
-};
-
-struct queue {
-	struct encoder enc;
-	struct piece pieces[PIECES];
-	const uint8_t* input;
-	size_t size, base;
-	unsigned waiting;
-	struct match* list;
-};
-
-static unsigned distance_symbol(unsigned distance)
-{
-	unsigned x = distance - 1;
-	unsigned extra = log2_floor(x | 2) - 1;
-	return 2 * extra + (x >> extra);
-}
 
 /* codes.rs. For small blocks, group neighboring frequencies that differ
  * by at most five, filling gaps of at most three unused symbols. Allocate
@@ -143,9 +120,9 @@ static unsigned price_log(uint32_t x)
 	return bits >> 17;
 }
 
-static unsigned estimate(const uint32_t* a, const uint32_t* b)
+static unsigned estimate(const uint32_t* a, const uint32_t* b, unsigned price)
 {
-	uint32_t total[2] = { 0 }, bits = 500 * 256;
+	uint32_t total[2] = { 0 }, bits = price * 256;
 	for (unsigned i = 0; i < SYMBOLS; ++i) {
 		uint32_t n = a[i] + (b ? b[i] : 0);
 		total[i >= OFFSETS] += n;
@@ -155,12 +132,12 @@ static unsigned estimate(const uint32_t* a, const uint32_t* b)
 	return bits + total[0] * price_log(total[0]) + total[1] * price_log(total[1]);
 }
 
-static unsigned join_gain(const struct piece* a, const struct piece* b)
+static unsigned join_gain(const struct queue* q, const struct piece* a, const struct piece* b)
 {
 	unsigned apart = a->estimate + b->estimate;
 	if (a->end + b->end > (1U << 23) || apart > (1U << 30))
 		return 0;
-	unsigned together = estimate(a->counts, b->counts);
+	unsigned together = estimate(a->counts, b->counts, q->price);
 	return apart > together ? apart - together : 0;
 }
 
@@ -184,9 +161,9 @@ static void flush(struct queue* q, int all)
 		--q->waiting;
 		memmove(a + 1, a + 2, (q->waiting - best) * sizeof(*p));
 		if (best > 1)
-			a->gain = join_gain(a - 1, a);
+			a->gain = join_gain(q, a - 1, a);
 		if (best < q->waiting)
-			a[1].gain = join_gain(a, a + 1);
+			a[1].gain = join_gain(q, a, a + 1);
 	}
 	while (q->waiting && (all || q->waiting > 1 || p->words > CAPACITY / 2)) {
 		emit(q, p, 0);
@@ -203,10 +180,6 @@ static void flush(struct queue* q, int all)
 		}
 	}
 }
-
-struct span {
-	uint32_t start, end, distance;
-};
 
 struct prices {
 	uint8_t literal[256], offset[32], loss[6][16], more[16];
@@ -307,14 +280,13 @@ static unsigned collect(struct queue* q, struct piece* p, const struct span* spa
 	return words + direct;
 }
 
-/* Return zero when another finder should redo the piece. */
-static int add_piece(struct middle* m, unsigned count, unsigned bytes, unsigned least, int repeats)
+static unsigned prepare_piece(struct queue* q, const struct span* spans, unsigned count,
+	unsigned bytes, unsigned capacity, size_t* left)
 {
-	struct queue* q = &m->queue;
 	unsigned words = 0, skip = 0, start = 0;
 	for (unsigned i = 0; i < q->waiting; ++i)
 		words += q->pieces[i].words;
-	if (q->waiting == PIECES - 1 || words + 66 * 71 + bytes / 128 > CAPACITY / 2)
+	if (q->waiting == PIECES - 1 || words + 66 * 71 + bytes / 128 > capacity)
 		flush(q, 0);
 	for (unsigned i = 0; i < q->waiting; ++i) {
 		skip += q->pieces[i].matches;
@@ -323,8 +295,34 @@ static int add_piece(struct middle* m, unsigned count, unsigned bytes, unsigned 
 	/* Every span becomes at most one match plus one per 258 bytes.
 	 * A retained piece uses at most half the queue. */
 	struct piece* p = &q->pieces[q->waiting];
-	unsigned tokens = collect(q, p, m->spans, count, bytes, skip, start);
-	size_t left = q->size - q->base - start - bytes;
+	*left = q->size - q->base - start - bytes;
+	return collect(q, p, spans, count, bytes, skip, start);
+}
+
+static void finish_piece(struct queue* q, size_t left)
+{
+	struct piece* p = &q->pieces[q->waiting];
+	p->estimate = estimate(p->counts, NULL, q->price);
+	p->gain = q->waiting ? join_gain(q, p - 1, p) : 0;
+	++q->waiting;
+	if (!left)
+		flush(q, 1);
+}
+
+void zmash_add_group(struct queue* q, const struct span* spans, unsigned count, unsigned bytes)
+{
+	size_t left;
+	prepare_piece(q, spans, count, bytes, CAPACITY, &left);
+	finish_piece(q, left);
+}
+
+/* Return zero when another finder should redo the piece. */
+static int add_piece(struct middle* m, unsigned count, unsigned bytes, unsigned least, int repeats)
+{
+	struct queue* q = &m->queue;
+	size_t left;
+	unsigned tokens = prepare_piece(q, m->spans, count, bytes, CAPACITY / 2, &left);
+	struct piece* p = &q->pieces[q->waiting];
 	int long_run = (count <= 1 ? 0 : bytes) >= (uint64_t)tokens * least;
 	if (long_run != repeats && left > PART)
 		return 0;
@@ -333,11 +331,7 @@ static int add_piece(struct middle* m, unsigned count, unsigned bytes, unsigned 
 	for (unsigned i = 0; i < SYMBOLS; ++i)
 		m->recent[i] += p->counts[i] - (m->recent[i] * weight >> 10);
 	m->bytes += bytes - (m->bytes * weight >> 10);
-	p->estimate = estimate(p->counts, NULL);
-	p->gain = q->waiting ? join_gain(p - 1, p) : 0;
-	++q->waiting;
-	if (!left)
-		flush(q, 1);
+	finish_piece(q, left);
 	return 1;
 }
 
@@ -460,7 +454,7 @@ static void small_input(struct small* s)
 
 /* counts.rs and middle/price.rs. Charges are relative to the best
  * possible step, so the backwards pass can use saturated byte arithmetic. */
-static unsigned lengths(const uint32_t* counts, unsigned n, uint8_t* lens, unsigned* total)
+unsigned zmash_lengths(const uint32_t* counts, unsigned n, uint8_t* lens, unsigned* total)
 {
 	unsigned sum = 0, size = 0;
 	for (unsigned i = 0; i < n; ++i)
@@ -485,10 +479,10 @@ static void update_prices(struct middle* m, const uint8_t* input, size_t size, i
 		for (unsigned i = 0; i < n; i += 1 + n / 1200 + i / 64 % 4)
 			used += m->recent[input[i]]++ == 0;
 	}
-	unsigned lit = lengths(m->recent, EOB, lens, &total);
+	unsigned lit = zmash_lengths(m->recent, EOB, lens, &total);
 	unsigned literals = 16 * lit / total;
-	unsigned bits = lengths(m->recent, OFFSETS, lens, &total);
-	bits += lengths(m->recent + OFFSETS, 32, lens + OFFSETS, &total);
+	unsigned bits = zmash_lengths(m->recent, OFFSETS, lens, &total);
+	bits += zmash_lengths(m->recent + OFFSETS, 32, lens + OFFSETS, &total);
 	for (unsigned i = LENGTHS; i < SYMBOLS; ++i)
 		bits += m->recent[i] * m->queue.enc.extra[i];
 	unsigned average = 56;
@@ -1040,6 +1034,7 @@ enum zmash_result zmash4_deflate(const unsigned char* input, size_t len,
 	struct queue* q = calloc(1, len <= SMALL ? sizeof(struct small) : sizeof(struct middle));
 	if (!q)
 		return ZMASH_NO_MEMORY;
+	q->price = 500;
 	q->input = input;
 	q->size = len;
 	q->enc.out.data = output;
@@ -1055,22 +1050,4 @@ enum zmash_result zmash4_deflate(const unsigned char* input, size_t len,
 		*size = q->enc.out.size;
 	free(q);
 	return result;
-}
-
-enum zmash_result zmash4_zlib(const unsigned char* input, size_t len,
-	unsigned char* output, size_t* size)
-{
-	if (*size < 8)
-		return ZMASH_NO_SPACE;
-	size_t n = *size - 6;
-	enum zmash_result result = zmash4_deflate(input, len, output + 2, &n);
-	if (result != ZMASH_OK)
-		return result;
-	output[0] = 0x78;
-	output[1] = 0x5e;
-	uint32_t sum = libdeflate_adler32(1, input, len);
-	for (unsigned i = 0; i < 4; ++i)
-		output[n + 2 + i] = sum >> (24 - 8 * i);
-	*size = n + 6;
-	return ZMASH_OK;
 }
