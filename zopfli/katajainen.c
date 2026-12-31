@@ -24,6 +24,7 @@ Jyrki Katajainen, Alistair Moffat, Andrew Turpin".
 */
 
 #include "katajainen.h"
+#include "util.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <limits.h>
@@ -169,6 +170,43 @@ static int LeafComparator(const void* a, const void* b) {
   return ((const Node*)a)->weight - ((const Node*)b)->weight;
 }
 
+/*
+Merge sorted leaves and previously merged nodes as two FIFO queues. An
+unrestricted Huffman tree is optimal if it fits the length limit. As in
+BoundaryPM, take the merged node first on equal weights.
+*/
+static int TryHuffman(const Node* leaves, int n, int maxbits,
+                      unsigned* bitlengths) {
+  size_t weights[ZOPFLI_NUM_LL];
+  unsigned parent[2 * ZOPFLI_NUM_LL];
+  int leaf = 0, merged = n;
+  int i, j;
+  if (n > ZOPFLI_NUM_LL) return 0;
+
+  for (i = n; i < 2 * n - 1; i++) {
+    size_t weight = 0;
+    for (j = 0; j < 2; j++) {
+      if (leaf == n || (merged < i &&
+                        weights[merged - n] <= leaves[leaf].weight)) {
+        weight += weights[merged - n];
+        parent[merged++] = i;
+      } else {
+        weight += leaves[leaf].weight;
+        parent[leaf++] = i;
+      }
+    }
+    weights[i - n] = weight;
+  }
+
+  /* Replace parent indices by depths, starting at the root. The first
+  leaf is deepest. Check it before writing any output. */
+  parent[2 * n - 2] = 0;
+  for (i = 2 * n - 3; i >= n; i--) parent[i] = parent[parent[i]] + 1;
+  if (parent[parent[0]] >= (unsigned)maxbits) return 0;
+  for (i = 0; i < n; i++) bitlengths[leaves[i].count] = parent[parent[i]] + 1;
+  return 1;
+}
+
 int ZopfliLengthLimitedCodeLengths(
     const size_t* frequencies, int n, int maxbits, unsigned* bitlengths) {
   NodePool pool;
@@ -232,6 +270,11 @@ int ZopfliLengthLimitedCodeLengths(
   qsort(leaves, numsymbols, sizeof(Node), LeafComparator);
   for (i = 0; i < numsymbols; i++) {
     leaves[i].weight >>= 9;
+  }
+
+  if (TryHuffman(leaves, numsymbols, maxbits, bitlengths)) {
+    free(leaves);
+    return 0;
   }
 
   if (numsymbols - 1 < maxbits) {
