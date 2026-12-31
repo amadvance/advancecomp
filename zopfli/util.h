@@ -28,6 +28,13 @@ basic deflate specification values and generic program options.
 #include <string.h>
 #include <stdlib.h>
 
+/* DOS does not guarantee that SSE registers are preserved. */
+#if !defined(ZOPFLI_NO_SIMD) && !defined(__DJGPP__) && \
+    (defined(__i386__) || defined(__x86_64__)) && \
+    (defined(__clang__) || __GNUC__ * 100 + __GNUC_MINOR__ >= 409)
+#define ZOPFLI_SSE2
+#endif
+
 /* Minimum and maximum length that can be encoded in deflate. */
 #define ZOPFLI_MAX_MATCH 258
 #define ZOPFLI_MIN_MATCH 3

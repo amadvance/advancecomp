@@ -26,6 +26,10 @@ Author: jyrki.alakuijala@gmail.com (Jyrki Alakuijala)
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef ZOPFLI_SSE2
+#include <emmintrin.h>
+#endif
+
 void ZopfliInitLZ77Store(const unsigned char* data, ZopfliLZ77Store* store) {
   store->size = 0;
   store->litlens = 0;
@@ -274,50 +278,53 @@ void ZopfliVerifyLenDist(const unsigned char* data, size_t datasize, size_t pos,
   }
 }
 
-/*
-Finds how long the match of scan and match is. Can be used to find how many
-bytes starting from scan, and from match, are equal. Returns the last byte
-after scan, which is still equal to the correspondinb byte after match.
-scan is the position to compare
-match is the earlier position to compare.
-end is the last possible byte, beyond which to stop looking.
-safe_end is a few (8) bytes before end, for comparing multiple bytes at once.
-*/
+/* Compare only complete words within the requested match limit. */
+static const unsigned char* MatchTail(const unsigned char* scan,
+                                      const unsigned char* match,
+                                      const unsigned char* end) {
+  while (end - scan >= (int)sizeof(size_t) &&
+         !memcmp(scan, match, sizeof(size_t))) {
+    scan += sizeof(size_t);
+    match += sizeof(size_t);
+  }
+  while (scan != end && *scan == *match) {
+    scan++;
+    match++;
+  }
+  return scan;
+}
+
+#ifdef ZOPFLI_SSE2
+__attribute__((target("sse2")))
+static const unsigned char* MatchSSE2(const unsigned char* scan,
+                                      const unsigned char* match,
+                                      const unsigned char* end) {
+  while (end - scan >= 16) {
+    __m128i a, b;
+    unsigned diff;
+    memcpy(&a, scan, sizeof(a));
+    memcpy(&b, match, sizeof(b));
+    diff = _mm_movemask_epi8(_mm_cmpeq_epi8(a, b)) ^ 0xffffu;
+    if (diff) return scan + __builtin_ctz(diff);
+    scan += 16;
+    match += 16;
+  }
+  return MatchTail(scan, match, end);
+}
+#endif
+
+/* Return the first differing byte or end if all bytes match. */
 static const unsigned char* GetMatch(const unsigned char* scan,
                                      const unsigned char* match,
-                                     const unsigned char* end,
-                                     const unsigned char* safe_end) {
-
-  /* memcmp() because the pointers may be not aligned. */
-  if (sizeof(size_t) == 8) {
-    /* 8 checks at once per array bounds check (size_t is 64-bit). */
-    while (scan < safe_end && memcmp(scan, match, 8) == 0) {
-      scan += 8;
-      match += 8;
-    }
-  } else if (sizeof(unsigned int) == 4) {
-    /* 4 checks at once per array bounds check (unsigned int is 32-bit). */
-    while (scan < safe_end
-        && memcmp(scan, match, 4) == 0) {
-      scan += 4;
-      match += 4;
-    }
-  } else {
-    /* do 8 checks at once per array bounds check. */
-    while (scan < safe_end && *scan == *match && *++scan == *++match
-          && *++scan == *++match && *++scan == *++match
-          && *++scan == *++match && *++scan == *++match
-          && *++scan == *++match && *++scan == *++match) {
-      scan++; match++;
-    }
-  }
-
-  /* The remaining few bytes. */
-  while (scan != end && *scan == *match) {
-    scan++; match++;
-  }
-
-  return scan;
+                                     const unsigned char* end) {
+#ifdef ZOPFLI_SSE2
+#if defined(__SSE2__)
+  return MatchSSE2(scan, match, end);
+#else
+  if (__builtin_cpu_supports("sse2")) return MatchSSE2(scan, match, end);
+#endif
+#endif
+  return MatchTail(scan, match, end);
 }
 
 void ZopfliFindLongestMatch(ZopfliBlockState* s, const ZopfliHash* h,
@@ -330,7 +337,6 @@ void ZopfliFindLongestMatch(ZopfliBlockState* s, const ZopfliHash* h,
   const unsigned char* scan;
   const unsigned char* match;
   const unsigned char* arrayend;
-  const unsigned char* arrayend_safe;
 #if ZOPFLI_MAX_CHAIN_HITS < ZOPFLI_WINDOW_SIZE
   int chain_counter = ZOPFLI_MAX_CHAIN_HITS;  /* For quitting early. */
 #endif
@@ -366,7 +372,6 @@ void ZopfliFindLongestMatch(ZopfliBlockState* s, const ZopfliHash* h,
     limit = size - pos;
   }
   arrayend = &array[pos] + limit;
-  arrayend_safe = arrayend - 8;
 
   assert(hval < 65536);
 
@@ -405,7 +410,7 @@ void ZopfliFindLongestMatch(ZopfliBlockState* s, const ZopfliHash* h,
           match += same;
         }
 #endif
-        scan = GetMatch(scan, match, arrayend, arrayend_safe);
+        scan = GetMatch(scan, match, arrayend);
         currentlength = scan - &array[pos];  /* The found length. */
       }
 
