@@ -600,7 +600,7 @@ static void mng_write_base_image(adv_mng_write* mng, adv_fz* f, unsigned* fc, un
 	if (mng->pixel == 1)
 		ihdr[9] = 3; /* color type */
 	else if (mng->pixel == 3)
-		ihdr[9] = 3; /* color type */
+		ihdr[9] = 2; /* color type */
 	else if (mng->pixel == 4)
 		ihdr[9] = 6; /* color type */
 	else
