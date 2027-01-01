@@ -30,9 +30,9 @@ struct best {
 	Row heads, prices[SYMBOLS + 256], least[PLACES][LEVELS];
 	unsigned first;
 	uint32_t option_end[REGION + 1];
-	uint32_t options[OPTIONS];
 	uint16_t steps[REGION][WAYS];
 	struct match matches[REGION / MIN_MATCH];
+	uint32_t options[];
 };
 
 static uint64_t make_header(struct best* b, const uint32_t* model)
@@ -779,9 +779,26 @@ enum zmash_result zmash_deflate(const unsigned char* input, size_t len,
 		*size = 2;
 		return ZMASH_OK;
 	}
-	struct best* b = calloc(1, sizeof(*b));
-	if (!b)
-		return ZMASH_NO_MEMORY;
+	struct best* b;
+	if (len < OPTIONS / 64) {
+		/* Each position contributes at most one option per distance
+		 * symbol (30) plus one for each length code crossed (29).
+		 * The ranges in search_position() never move backwards. */
+		b = malloc(sizeof(*b) + len * 64 * sizeof(*b->options));
+		if (!b)
+			return ZMASH_NO_MEMORY;
+		/* Clear the initial model and tree roots. The remaining tables
+		 * are filled as the search and the passes advance. */
+		memset(b, 0, offsetof(struct best, counts));
+		memset(b->roots, 0, sizeof(b->roots));
+		if (len <= PLACES)
+			memset(b->least, 0, sizeof(b->least));
+		b->first = 0;
+	} else {
+		b = calloc(1, sizeof(*b) + OPTIONS * sizeof(*b->options));
+		if (!b)
+			return ZMASH_NO_MEMORY;
+	}
 	b->enc.out.data = output;
 	b->enc.out.capacity = *size;
 	zmash_init_tables(&b->enc);

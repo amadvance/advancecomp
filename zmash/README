@@ -18,10 +18,14 @@ a table, compute the distance symbols, and compare the costs of lengths
 passes, match choices and tie breaking. Levels 4 and 9 share the queue
 that combines adjacent groups into DEFLATE blocks.
 
-The level 10 match finder, seven passes over four paths and code length optimizer
-come from src/deflate/best/. The block encoder implements the subset of
-src/deflate/ used by all three levels, with a scalar bit writer. The zlib wrapper
-uses zlib's adler32().
+The level 10 match finder, seven passes over four paths and code length
+optimizer come from src/deflate/best/. For inputs below 128 KiB the
+option buffer scales with the input size. Levels 9 and 10 compare
+matches eight bytes at a time.
+
+The block encoder is shared by all three levels. Its 64-bit writer
+packs a length and distance together or groups up to four literals.
+The zlib wrapper uses zlib's adler32().
 
 The level 10 path search processes four 32-bit costs together, and the
 code length optimizer all 16 lengths of a symbol. On x86, GCC and Clang
