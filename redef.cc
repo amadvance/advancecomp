@@ -195,7 +195,8 @@ void read_idat(adv_fz* f, data_ptr& data, unsigned& size, unsigned& type, unsign
 	r = inflateInit(&z);
 
 	while (r == Z_OK && (next_type == ADV_PNG_CN_IDAT || z.avail_in != 0 || z.avail_out == 0)) {
-		if (z.avail_in == 0 && next_type == ADV_PNG_CN_IDAT) {
+		// more than one, because inflate() fails without any input, and a chunk can be empty
+		while (z.avail_in == 0 && next_type == ADV_PNG_CN_IDAT) {
 			data = next_data;
 			size = next_size;
 			z.next_in = data;

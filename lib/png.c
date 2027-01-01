@@ -655,11 +655,14 @@ adv_error adv_png_read_ihdr(
 
 	r = inflateInit(&z);
 
-	while (r == Z_OK && type == ADV_PNG_CN_IDAT) {
-		z.next_in = ptr;
-		z.avail_in = ptr_size;
+	/* empty chunks are valid in any position, but inflate() fails without any input */
+	while (type == ADV_PNG_CN_IDAT && (r == Z_OK || (r == Z_STREAM_END && ptr_size == 0))) {
+		if (ptr_size) {
+			z.next_in = ptr;
+			z.avail_in = ptr_size;
 
-		r = inflate(&z, Z_NO_FLUSH);
+			r = inflate(&z, Z_NO_FLUSH);
+		}
 
 		free(ptr);
 
