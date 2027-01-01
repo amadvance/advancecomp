@@ -592,6 +592,34 @@ static void store(struct writer* w, const uint8_t* p, size_t len, int last)
 	}
 }
 
+/* Up to four 14-bit literals or a complete length/distance pair fit
+ * alongside the seven bits pending from the previous word. */
+static inline void put_word(struct writer* w, uint64_t bits, unsigned n)
+{
+	uint64_t word = w->bits | (bits << w->pending);
+	unsigned total = w->pending + n;
+	unsigned bytes = total / 8;
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+	if (w->capacity - w->size >= sizeof(word)) {
+		memcpy(w->data + w->size, &word, sizeof(word));
+		w->size += bytes;
+		word >>= bytes * 8;
+	} else
+#endif
+	{
+		if (bytes > w->capacity - w->size) {
+			w->full = 1;
+			return;
+		}
+		while (bytes--) {
+			w->data[w->size++] = word;
+			word >>= 8;
+		}
+	}
+	w->bits = word;
+	w->pending = total & 7;
+}
+
 /* block.rs, Stream::write_as. Leave incompressible data pending so
  * adjacent stored blocks share headers, even across region boundaries. */
 void zmash_write_block(struct encoder* b, const uint8_t* input, size_t size,
@@ -636,10 +664,10 @@ void zmash_write_block(struct encoder* b, const uint8_t* input, size_t size,
 		unsigned extra = log2_floor(offset | 2) - 1;
 		unsigned l = LENGTHS + b->slot[len];
 		unsigned d = OFFSETS + 2 * extra + (offset >> extra);
-		put(w, codes[l], lens[l]);
-		put(w, len & ((1U << b->extra[l]) - 1), b->extra[l]);
-		put(w, codes[d], lens[d]);
-		put(w, offset & ((1U << extra) - 1), extra);
+		unsigned n = lens[l] + b->extra[l];
+		uint32_t low = codes[l] | ((len & ((1U << b->extra[l]) - 1)) << lens[l]);
+		uint32_t high = codes[d] | ((offset & ((1U << extra) - 1)) << lens[d]);
+		put_word(w, low | ((uint64_t)high << n), n + lens[d] + extra);
 		at += m->length;
 	}
 	put(w, codes[EOB], lens[EOB]);
