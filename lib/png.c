@@ -612,6 +612,10 @@ adv_error adv_png_read_ihdr(
 
 			*rns_ptr = ptr;
 			*rns_size = ptr_size;
+		} else if (type == ADV_PNG_CN_acTL) {
+			/* Rewriting only the default image would discard the animation. */
+			error_unsupported_set("Animated PNG is not supported");
+			goto err_ptr;
 		} else {
 			/* ancillary bit. bit 5 of first byte. 0 (uppercase) = critical, 1 (lowercase) = ancillary. */
 			if ((type & 0x20000000) == 0) {

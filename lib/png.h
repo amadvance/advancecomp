@@ -51,6 +51,7 @@ extern "C" {
 #define ADV_PNG_CN_IDAT 0x49444154
 #define ADV_PNG_CN_IEND 0x49454E44
 #define ADV_PNG_CN_tRNS 0x74524e53
+#define ADV_PNG_CN_acTL 0x6163544C
 /*@}*/
 
 /** Max size of a chunk. Defined by the PNG standard. */
