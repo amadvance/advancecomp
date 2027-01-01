@@ -633,6 +633,13 @@ adv_error adv_png_read_ihdr(
 		goto err_ptr;
 	}
 
+	/* RGB and RGBA images can have a suggested palette, ignore it */
+	if (pixel >= 3 && *pal_ptr) {
+		free(*pal_ptr);
+		*pal_ptr = 0;
+		*pal_size = 0;
+	}
+
 	if (!has_palette && *pal_ptr) {
 		error_set("Unexpected PLTE chunk");
 		goto err_ptr;

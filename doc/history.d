@@ -89,6 +89,8 @@ AdvanceCOMP Version 3.0 2027/01
 	) Fixed advmng -x with the -n option to remove the alpha channel also
 		from the RGBA images.
 	) Accept PNG files with empty IDAT chunks.
+	) Accept RGB PNG files with a suggested palette in advpng and advmng -a.
+		The palette is ignored and not kept.
 	) Check the CRC of the chunks read from PNG and MNG files.
 	) Replace the original files with a single atomic operation in Linux
 		and in the other POSIX systems.
