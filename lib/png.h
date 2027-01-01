@@ -61,6 +61,7 @@ adv_error adv_png_read_chunk_r(adv_fz* f, unsigned char** data, unsigned* size, 
 adv_error adv_png_write_chunk(adv_fz* f, unsigned type, const unsigned char* data, unsigned size, unsigned* count);
 
 adv_error adv_png_read_signature(adv_fz* f);
+adv_error adv_png_has_alpha(adv_fz* f, adv_bool* alpha);
 adv_error adv_png_write_signature(adv_fz* f, unsigned* count);
 
 adv_error adv_png_read_iend(adv_fz* f, unsigned type);

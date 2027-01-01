@@ -89,7 +89,7 @@ void png_write(
 );
 void png_convert_4(
 	unsigned pix_width, unsigned pix_height, unsigned pix_pixel, unsigned char* pix_ptr, unsigned pix_scanline,
-	unsigned char* pal_ptr, unsigned pal_size,
+	unsigned char* pal_ptr, unsigned pal_size, const unsigned char* rns_ptr, unsigned rns_size,
 	unsigned char** dst_ptr, unsigned* dst_pixel, unsigned* dst_scanline
 );
 void png_convert_3(

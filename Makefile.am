@@ -117,6 +117,8 @@ EXTRA_DIST = \
 	test/gray8.png \
 	test/gray2.png \
 	test/grayalpha.png \
+	test/palette.png \
+	test/palalpha.png \
 	test/basn2c08.png \
 	test/basn3p01.png \
 	test/basn3p02.png \
@@ -170,6 +172,7 @@ man_MANS = doc/advdef.1 doc/advzip.1 doc/advpng.1 doc/advmng.1
 clean-local:
 	rm -f check.lst check.zip archive.zip mappy.mng italy.png
 	rm -f gray8.png gray2.png grayalpha.png gray.mng gray-00000000.png gray-00000001.png
+	rm -f indexed.mng indexed-00000000.png indexed-00000001.png indexed-00000002.png
 	rm -f basn2c08.png basn3p01.png basn3p02.png basn3p04.png basn3p08.png basn6a08.png basn6a04.png
 	rm -f advdef.exe advzip.exe advpng.exe advmng.exe
 	rm -f mappy*.png
@@ -265,6 +268,9 @@ check-local: ./advzip$(EXEEXT) test/test.lst
 	$(TESTENV) ./advmng$(EXEEXT) -a 24 gray.mng gray2.png grayalpha.png
 	$(TESTENV) ./advmng$(EXEEXT) -x gray.mng
 	$(TESTENV) ./advpng$(EXEEXT) -L gray-00000000.png gray-00000001.png >> check.lst
+	$(TESTENV) ./advmng$(EXEEXT) -a 24 indexed.mng $(srcdir)/test/palette.png $(srcdir)/test/palalpha.png $(srcdir)/test/palette.png
+	$(TESTENV) ./advmng$(EXEEXT) -x indexed.mng
+	$(TESTENV) ./advpng$(EXEEXT) -L indexed-00000000.png indexed-00000001.png indexed-00000002.png >> check.lst
 	cat check.lst | $(DTOU) | cmp - $(srcdir)/test/test.lst
 	@echo Success!
 

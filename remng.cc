@@ -179,15 +179,32 @@ adv_scroll_info* analyze_mng(const string& path)
 	return info;
 }
 
+static bool sequence_has_alpha(int argc, char* argv[])
+{
+	for (int i = 0; i < argc; ++i) {
+		adv_fz* f = fzopen(argv[i], "rb");
+		if (!f)
+			throw error() << "Failed open for reading " << argv[i];
+		adv_bool alpha;
+		int result = adv_png_has_alpha(f, &alpha);
+		fzclose(f);
+		if (result != 0)
+			throw_png_error();
+		if (alpha)
+			return true;
+	}
+	return false;
+}
+
 /* Use the same decoded pixels for scroll detection, color reduction and
  * encoding. The MNG reader and writer support indexed, RGB and RGBA frames. */
 class png_frame {
 	data_ptr data;
 
-	void expand_gray(const unsigned char* rns, unsigned rns_size)
+	void expand_gray(const unsigned char* rns, unsigned rns_size, bool alpha)
 	{
 		unsigned transparent = rns_size == 2 ? be_uint16_read(rns) : 256;
-		unsigned channels = pixel == 2 || transparent < 256 ? 4 : 3;
+		unsigned channels = alpha ? 4 : 3;
 		unsigned line;
 		data_ptr rgb(data_alloc(png_image_size(width, height, channels, 0, line)));
 
@@ -215,13 +232,15 @@ public:
 	data_ptr palette;
 	unsigned pal_size;
 
-	explicit png_frame(const string& path)
+	png_frame(const string& path, bool alpha)
 	{
 		adv_fz* f = fzopen(path.c_str(), "rb");
 		if (!f)
 			throw error() << "Failed open for reading " << path;
 
-		unsigned char* raw, * pal, * rns;
+		unsigned char* raw;
+		unsigned char* pal;
+		unsigned char* rns;
 		unsigned size, rns_size;
 		int result = adv_png_read_rns(&width, &height, &pixel, &raw, &size,
 				&pixels, &scanline, &pal, &pal_size, &rns, &rns_size, f);
@@ -232,12 +251,23 @@ public:
 		data = raw;
 		palette = pal;
 		data_ptr transparency(rns);
-		if ((pixel == 1 && !pal_size) || pixel == 2)
-			expand_gray(rns, rns_size);
+		if ((pixel == 1 && !pal_size) || pixel == 2) {
+			expand_gray(rns, rns_size, alpha);
+		} else if (alpha && pixel != 4) {
+			unsigned char* rgba;
+			unsigned line;
+			png_convert_4(width, height, pixel, pixels, scanline, palette, pal_size,
+				rns, rns_size, &rgba, &pixel, &line);
+			data = rgba;
+			pixels = data;
+			scanline = line;
+			palette = 0;
+			pal_size = 0;
+		}
 	}
 };
 
-adv_scroll_info* analyze_png(int argc, char* argv[])
+adv_scroll_info* analyze_png(int argc, char* argv[], bool alpha)
 {
 	unsigned counter;
 	adv_scroll* scroll;
@@ -250,7 +280,7 @@ adv_scroll_info* analyze_png(int argc, char* argv[])
 
 	try {
 		for (int i = 0; i < argc; ++i) {
-			png_frame frame(argv[i]);
+			png_frame frame(argv[i], alpha);
 			scroll_analyze(scroll, frame.width, frame.height, frame.pixel, frame.pixels, frame.scanline);
 
 			++counter;
@@ -395,7 +425,7 @@ bool is_reducible_mng(const string& path)
 bool is_reducible_png(int argc, char* argv[])
 {
 	for (int i = 0; i < argc; ++i) {
-		png_frame frame(argv[i]);
+		png_frame frame(argv[i], false);
 		if (!is_reducible_image(frame.width, frame.height, frame.pixel, frame.pixels, frame.scanline))
 			return false;
 	}
@@ -759,7 +789,7 @@ void extract(const string& path_src)
 				if (!opt_noalpha) {
 					// convert to 4 byte RGBA format.
 					// mencoder 0.90 has problems with 3 byte RGB format.
-					png_convert_4(pix_width, pix_height, pix_pixel, pix_ptr, pix_scanline, pal_ptr, pal_size, &dst_ptr_ext, &dst_pixel, &dst_scanline);
+					png_convert_4(pix_width, pix_height, pix_pixel, pix_ptr, pix_scanline, pal_ptr, pal_size, 0, 0, &dst_ptr_ext, &dst_pixel, &dst_scanline);
 
 					data_ptr dst_ptr(dst_ptr_ext);
 
@@ -818,10 +848,11 @@ void add_all(int argc, char* argv[], unsigned frequency)
 		throw error() << "The --scroll and --lc options are incompatible";
 	}
 
+	bool alpha = !opt_noalpha && sequence_has_alpha(argc - 1, argv + 1);
 	if (opt_scroll)
-		info = analyze_png(argc - 1, argv + 1);
+		info = analyze_png(argc - 1, argv + 1, alpha);
 
-	if (opt_reduce) {
+	if (opt_reduce && !alpha) {
 		reduce = is_reducible_png(argc - 1, argv + 1);
 	} else {
 		reduce = false;
@@ -851,9 +882,9 @@ void add_all(int argc, char* argv[], unsigned frequency)
 
 	try {
 		for (int i = 1; i < argc; ++i) {
-			png_frame frame(argv[i]);
+			png_frame frame(argv[i], alpha);
 			if (!mng_write_has_header(mng_write))
-				convert_header(mng_write, f_out, &filec, frame.width, frame.height, frequency, info, frame.pixel == 4 && !opt_noalpha);
+				convert_header(mng_write, f_out, &filec, frame.width, frame.height, frequency, info, alpha);
 
 			if (opt_type != mng_vlc)
 				mng_write_frame(mng_write, f_out, &filec, 1);

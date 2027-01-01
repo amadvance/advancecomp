@@ -39,6 +39,33 @@
 
 static unsigned char PNG_Signature[] = "\x89\x50\x4E\x47\x0D\x0A\x1A\x0A";
 
+static adv_error png_read_chunk_header(adv_fz* f, unsigned* size, unsigned* type, const char** error)
+{
+	unsigned char cl[4];
+	unsigned char ct[4];
+
+	if (fzread(cl, 4, 1, f) != 1) {
+		error_set_r(error, "Error reading the chunk size");
+		return -1;
+	}
+
+	*size = be_uint32_read(cl);
+
+	/* this also ensures that the computations on the size don't overflow */
+	if (*size > ADV_PNG_CHUNK_SIZE_MAX) {
+		error_set_r(error, "Invalid chunk size");
+		return -1;
+	}
+
+	if (fzread(ct, 4, 1, f) != 1) {
+		error_set_r(error, "Error reading the chunk type");
+		return -1;
+	}
+
+	*type = be_uint32_read(ct);
+	return 0;
+}
+
 /**
  * Read a PNG data chunk.
  * \param f File to read.
@@ -49,29 +76,10 @@ static unsigned char PNG_Signature[] = "\x89\x50\x4E\x47\x0D\x0A\x1A\x0A";
  */
 adv_error adv_png_read_chunk_r(adv_fz* f, unsigned char** data, unsigned* size, unsigned* type, const char** error)
 {
-	unsigned char cl[4];
-	unsigned char ct[4];
 	unsigned char cc[4];
 
-	if (fzread(cl, 4, 1, f) != 1) {
-		error_set_r(error, "Error reading the chunk size");
-		goto err;
-	}
-
-	*size = be_uint32_read(cl);
-
-	/* this also ensures that the computations on the size don't overflow */
-	if (*size > ADV_PNG_CHUNK_SIZE_MAX) {
-		error_set_r(error, "Invalid chunk size");
-		goto err;
-	}
-
-	if (fzread(ct, 4, 1, f) != 1) {
-		error_set_r(error, "Error reading the chunk type");
-		goto err;
-	}
-
-	*type = be_uint32_read(ct);
+	if (png_read_chunk_header(f, size, type, error) != 0)
+		return -1;
 
 	if (*size) {
 		*data = malloc(*size);
@@ -179,6 +187,47 @@ adv_error adv_png_read_signature(adv_fz* f)
 	}
 
 	return 0;
+}
+
+/* Inspect only the chunks before the first IDAT. MNG needs to know
+ * whether any frame has transparency before it writes the header. */
+adv_error adv_png_has_alpha(adv_fz* f, adv_bool* alpha)
+{
+	if (adv_png_read_signature(f) != 0)
+		return -1;
+
+	for (;;) {
+		unsigned size, type;
+		unsigned char crc[4];
+		if (png_read_chunk_header(f, &size, &type, 0) != 0)
+			return -1;
+		if (type == ADV_PNG_CN_IDAT || type == ADV_PNG_CN_IEND) {
+			*alpha = 0;
+			return 0;
+		}
+		if (type == ADV_PNG_CN_tRNS) {
+			*alpha = 1;
+			return 0;
+		}
+		if (type == ADV_PNG_CN_IHDR) {
+			unsigned char ihdr[13];
+			if (size != sizeof(ihdr) || fzread(ihdr, sizeof(ihdr), 1, f) != 1) {
+				error_set("Invalid PNG header");
+				return -1;
+			}
+			if (ihdr[9] == 4 || ihdr[9] == 6) {
+				*alpha = 1;
+				return 0;
+			}
+		} else if (fzseek(f, size, SEEK_CUR) != 0) {
+			error_set("Error seeking in PNG file");
+			return -1;
+		}
+		if (fzread(crc, sizeof(crc), 1, f) != 1) {
+			error_set("Error reading the chunk crc");
+			return -1;
+		}
+	}
 }
 
 /**

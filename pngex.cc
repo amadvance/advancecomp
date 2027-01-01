@@ -457,7 +457,7 @@ void png_write(adv_fz* f, unsigned pix_width, unsigned pix_height, unsigned pix_
 
 void png_convert_4(
 	unsigned pix_width, unsigned pix_height, unsigned pix_pixel, unsigned char* pix_ptr, unsigned pix_scanline,
-	unsigned char* pal_ptr, unsigned pal_size,
+	unsigned char* pal_ptr, unsigned pal_size, const unsigned char* rns_ptr, unsigned rns_size,
 	unsigned char** dst_ptr, unsigned* dst_pixel, unsigned* dst_scanline)
 {
 	unsigned dst_size;
@@ -468,6 +468,9 @@ void png_convert_4(
 
 	if (pix_pixel == 3) {
 		unsigned i, j;
+		unsigned red = rns_size == 6 ? be_uint16_read(rns_ptr) : 256;
+		unsigned green = rns_size == 6 ? be_uint16_read(rns_ptr + 2) : 256;
+		unsigned blue = rns_size == 6 ? be_uint16_read(rns_ptr + 4) : 256;
 		for (i = 0; i < pix_height; ++i) {
 			const unsigned char* p0 = pix_ptr + i * pix_scanline;
 			unsigned char* p1 = *dst_ptr + i * *dst_scanline;
@@ -475,7 +478,7 @@ void png_convert_4(
 				p1[0] = p0[0];
 				p1[1] = p0[1];
 				p1[2] = p0[2];
-				p1[3] = 0xFF;
+				p1[3] = p0[0] == red && p0[1] == green && p0[2] == blue ? 0 : 255;
 				p0 += 3;
 				p1 += 4;
 			}
@@ -494,7 +497,7 @@ void png_convert_4(
 				p1[0] = c[0];
 				p1[1] = c[1];
 				p1[2] = c[2];
-				p1[3] = 0xFF;
+				p1[3] = p0[0] < rns_size ? rns_ptr[p0[0]] : 255;
 				p0 += 1;
 				p1 += 4;
 			}
