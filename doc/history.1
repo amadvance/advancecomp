@@ -27,6 +27,18 @@ Added a new advdef \-\-keep\-timestamp option [squeeze69].
 Added support for grayscale PNG images, with and without
 alpha [Wolf].
 .IP \(bu
+Preserve the palette and color key transparency of the PNG images
+when creating MNG files with advmng \-a.
+.IP \(bu
+Store the not ASCII names in advzip archives as UTF\-8, and convert
+them to the local encoding when listing and extracting.
+.IP \(bu
+Faster loading of ZIP archives with the files stored in a different
+order than the one of the central directory.
+.IP \(bu
+The \-k option of advzip now keeps the access and modification times
+at full precision.
+.IP \(bu
 Removed the experimental \-N option of advzip. The archives created
 with it can be converted with the version 2.6, recompressing
 them without the \-N option.
@@ -94,6 +106,33 @@ Build with \-O3 if supported by the compiler.
 .IP \(bu
 Fixed advzip to not delete archives containing only empty files or
 directories, and to create them with the \-a option [bug #234].
+.IP \(bu
+Fixed advzip \-x to extract empty files, instead of stopping with
+an error.
+.IP \(bu
+Fixed advzip \-x to check the CRC of the extracted files.
+.IP \(bu
+Fixed advzip to store the local time in the archives, as expected by
+the other programs, and not the UTC one. Fixed also the listed and
+extracted times, wrong by one hour with the daylight saving time.
+.IP \(bu
+Fixed the ratio printed by advzip \-l when the compressed data is
+bigger than the original.
+.IP \(bu
+Fixed the RGB images written by advmng with the \-\-lc and \-\-vlc
+options. All the frames after the first had a wrong color type.
+.IP \(bu
+Fixed advmng \-z to not write an invalid file when recompressing a
+MNG without frames.
+.IP \(bu
+Fixed advmng \-a to not delete an existing output file on error.
+.IP \(bu
+Accept PNG files with empty IDAT chunks.
+.IP \(bu
+Check the CRC of the chunks read from PNG and MNG files.
+.IP \(bu
+Replace the original files with a single atomic operation in Linux
+and in the other POSIX systems.
 .IP \(bu
 Fixed SourceForge bugs #258, #259, #271, #272, #277, #278, #280,
 #283, #284, #285, #293, #294, #295, #296, #297, #298, #299,
