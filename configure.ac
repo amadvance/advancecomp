@@ -86,8 +86,10 @@ AC_CHECK_MEMBERS([struct stat.st_mtim])
 AC_ARG_ENABLE(
 	bzip2,
 	[  --enable-bzip2       Support reading of the ZIP bzip2 compression],
-	AC_DEFINE(USE_BZIP2,1,[Support reading of the ZIP bzip2 compression])
-	AC_CHECK_LIB([bz2], [BZ2_bzBuffToBuffDecompress], [], [AC_MSG_ERROR([the libbz2 library is missing])])
+	[AS_IF([test "x$enableval" != xno], [
+		AC_DEFINE(USE_BZIP2,1,[Support reading of the ZIP bzip2 compression])
+		AC_CHECK_LIB([bz2], [BZ2_bzBuffToBuffDecompress], [], [AC_MSG_ERROR([the libbz2 library is missing])])
+	])]
 )
 
 dnl Checks for test environment
@@ -95,19 +97,19 @@ AS_CASE([$host], [*-*-mingw*], [TESTENV="$WINE"], [])
 
 AC_ARG_ENABLE([valgrind],
 	[AS_HELP_STRING([--enable-valgrind],[enable the use of valgrind in testing])],
-	[
-	TESTENV="$VALGRIND"
-	CFLAGS="$CFLAGS -DCHECKER"
-	CXXFLAGS="$CXXFLAGS -DCHECKER"
-	],
+	[AS_IF([test "x$enableval" != xno], [
+		TESTENV="$VALGRIND"
+		CFLAGS="$CFLAGS -DCHECKER"
+		CXXFLAGS="$CXXFLAGS -DCHECKER"
+	])],
 	[])
 
 AC_ARG_ENABLE([debug],
 	[AS_HELP_STRING([--enable-debug],[enable debugging])],
-	[
-	CFLAGS="-Og -g -Wall -Wextra"
-	CXXFLAGS="-Og -g -Wall -Wextra"
-	],
+	[AS_IF([test "x$enableval" != xno], [
+		CFLAGS="-Og -g -Wall -Wextra"
+		CXXFLAGS="-Og -g -Wall -Wextra"
+	])],
 	[])
 
 dnl Configure the library
