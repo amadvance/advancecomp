@@ -1169,7 +1169,7 @@ void zip::load()
  * Save a zip file.
  * It's saved also without files, or with only empty files and directories.
  */
-void zip::save()
+void zip::save(const struct stat* timestamps)
 {
 	assert(flag.open && flag.read);
 
@@ -1236,10 +1236,15 @@ void zip::save()
 		throw;
 	}
 
-	// the last data is written only now, don't replace the original if it fails
-	if (fclose(f) != 0) {
+	try {
+		// Restore the times after the last write, before replacing the original.
+		if (fclose(f) != 0)
+			throw error() << "Failed write of " << save_path;
+		if (timestamps)
+			file_utime(save_path, *timestamps);
+	} catch (...) {
 		remove(save_path.c_str());
-		throw error() << "Failed write of " << save_path;
+		throw;
 	}
 
 	file_replace(save_path, path);

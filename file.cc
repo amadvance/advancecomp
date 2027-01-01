@@ -189,6 +189,11 @@ void infopath::readonly_set(bool Areadonly)
 bool file_exists(const string& path)
 {
 	struct stat s;
+	return file_exists(path, s);
+}
+
+bool file_exists(const string& path, struct stat& s)
+{
 	if (stat(path.c_str(), &s) != 0) {
 		if (errno != ENOENT)
 			throw error() << "Failed stat file " << path;
@@ -253,18 +258,6 @@ void file_read(const string& path, char* data, unsigned offset, unsigned size)
 	}
 
 	fclose(f);
-}
-
-/**
- * Get the time of a file.
- */
-time_t file_time(const string& path)
-{
-	struct stat s;
-	if (stat(path.c_str(), &s) != 0)
-		throw error() << "Failed stat file " << path;
-
-	return s.st_mtime;
 }
 
 /**

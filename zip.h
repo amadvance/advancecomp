@@ -300,7 +300,7 @@ public:
 	void create();
 	void close();
 	void reopen();
-	void save();
+	void save(const struct stat* timestamps = 0);
 	void load();
 	void unload();
 

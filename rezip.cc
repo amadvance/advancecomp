@@ -32,32 +32,28 @@ using namespace std;
 
 void rezip_single(const string& file, unsigned long long& total_0, unsigned long long& total_1, bool quiet, shrink_t level, bool keep_file_time)
 {
-	zip z(file_follow(file));
+	string path = file_follow(file);
+	zip z(path);
+	struct stat st;
 
-	unsigned long long size_0;
-	unsigned long long size_1;
-	time_t mtime;
-
-	if (!file_exists(file)) {
+	if (!file_exists(path, st)) {
 		throw error() << "File " << file << " doesn't exist";
 	}
 
-	try {
-		mtime = file_time(file);
-		size_0 = file_size(file);
+	unsigned long long size_0 = st.st_size;
+	unsigned long long size_1;
 
+	try {
 		z.open();
 		z.load();
 
 		z.shrink(level);
 
-		z.save();
+		z.save(keep_file_time ? &st : 0);
 
 		z.close();
 
-		size_1 = file_size(file);
-		if (keep_file_time)
-			file_utime(file, mtime);
+		size_1 = file_size(path);
 	} catch (error& e) {
 		throw e << " on " << file;
 	}

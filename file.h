@@ -68,11 +68,11 @@ crc_t crc_compute(const char* data, unsigned len);
 crc_t crc_compute(crc_t pred, const char* data, unsigned len);
 
 bool file_exists(const std::string& file);
+bool file_exists(const std::string& file, struct stat& st);
 bool file_is_utf8(const std::string& s);
 void file_write(const std::string& path, const char* data, unsigned size);
 void file_read(const std::string& path, char* data, unsigned size);
 void file_read(const std::string& path, char* data, unsigned offset, unsigned size);
-time_t file_time(const std::string& path);
 void file_utime(const std::string& path, time_t tod);
 void file_utime(const std::string& path, const struct stat& st);
 unsigned long long file_size(const std::string& path);
