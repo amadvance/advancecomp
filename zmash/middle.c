@@ -204,7 +204,7 @@ struct finder {
 	uint8_t window[8 + WINDOW + CHUNK + MAX_MATCH + 64];
 	uint16_t table[65536], second[8192];
 	unsigned shift[2];
-	uint16_t distance[CHUNK + 1];
+	uint16_t keys[CHUNK], distance[CHUNK + 1];
 	uint8_t length[CHUNK], front[CHUNK];
 	struct candidate longs[LONGS];
 	struct paths paths;
@@ -523,10 +523,12 @@ static void update_prices(struct middle* m, const uint8_t* input, size_t size, i
 		p->offset[i] = (lens[OFFSETS + i] ? lens[OFFSETS + i] : 5) + (i < 4 ? 0 : i / 2 - 1);
 }
 
+#if !defined(ZMASH_NEON) || defined(__ARM_BIG_ENDIAN) || !defined(__BYTE_ORDER__) || __BYTE_ORDER__ != __ORDER_LITTLE_ENDIAN__
 static unsigned load16(const uint8_t* p)
 {
 	return p[0] | p[1] << 8;
 }
+#endif
 
 static uint64_t load64(const uint8_t* p)
 {
@@ -563,6 +565,73 @@ static void start_finder(struct finder* f, size_t size)
 	memset(f->second, 8, sizeof(f->second));
 }
 
+/* Each multiply hashes eight even or eight odd positions. Interleave
+ * them before updating the table in input order. chunk_data pads the
+ * last vector, including the bytes used by the five-byte hash. */
+#if defined(ZMASH_X86)
+__attribute__((target("sse4.1")))
+static void simd_hashes(uint16_t* keys, const uint8_t* data, unsigned n, unsigned shift, int five)
+{
+	for (unsigned i = 0; i < n; i += 16) {
+		__m128i hash[2];
+		for (unsigned j = 0; j < 2; ++j) {
+			const uint8_t* p = data + i + j;
+			__m128i a = _mm_loadu_si128((const __m128i*)p);
+			__m128i b = _mm_loadu_si128((const __m128i*)(p + (five ? 2 : 1)));
+			__m128i sum = _mm_add_epi16(_mm_mullo_epi16(a, _mm_set1_epi16(0x7a35)),
+				_mm_mullo_epi16(b, _mm_set1_epi16((short)0xb2ad)));
+			if (five) {
+				__m128i c = _mm_loadu_si128((const __m128i*)(p + 3));
+				sum = _mm_add_epi16(sum, _mm_mullo_epi16(c, _mm_set1_epi16((short)0x91e7)));
+			}
+			hash[j] = _mm_srl_epi16(sum, _mm_cvtsi32_si128(shift));
+		}
+		_mm_storeu_si128((__m128i*)(keys + i), _mm_unpacklo_epi16(hash[0], hash[1]));
+		_mm_storeu_si128((__m128i*)(keys + i + 8), _mm_unpackhi_epi16(hash[0], hash[1]));
+	}
+}
+#elif defined(ZMASH_NEON) && !defined(__ARM_BIG_ENDIAN)
+static void simd_hashes(uint16_t* keys, const uint8_t* data, unsigned n, unsigned shift, int five)
+{
+	for (unsigned i = 0; i < n; i += 16) {
+		uint16x8x2_t hash;
+		for (unsigned j = 0; j < 2; ++j) {
+			const uint8_t* p = data + i + j;
+			uint16x8_t a = vreinterpretq_u16_u8(vld1q_u8(p));
+			uint16x8_t b = vreinterpretq_u16_u8(vld1q_u8(p + (five ? 2 : 1)));
+			uint16x8_t sum = vmlaq_n_u16(vmulq_n_u16(a, 0x7a35), b, 0xb2ad);
+			if (five) {
+				uint16x8_t c = vreinterpretq_u16_u8(vld1q_u8(p + 3));
+				sum = vmlaq_n_u16(sum, c, 0x91e7);
+			}
+			hash.val[j] = vshlq_u16(sum, vdupq_n_s16(-(int)shift));
+		}
+		vst2q_u16(keys + i, hash);
+	}
+}
+#endif
+
+static void make_hashes(uint16_t* keys, const uint8_t* data, unsigned n, unsigned shift, int five)
+{
+#if defined(ZMASH_X86)
+	if (__builtin_cpu_supports("sse4.1")) {
+		simd_hashes(keys, data, n, shift, five);
+		return;
+	}
+#endif
+#if defined(ZMASH_NEON) && !defined(__ARM_BIG_ENDIAN)
+	simd_hashes(keys, data, n, shift, five);
+#else
+	for (unsigned i = 0; i < n; ++i) {
+		const uint8_t* p = data + i;
+		unsigned hash = 0x7a35 * load16(p) + 0xb2ad * load16(p + (five ? 2 : 1));
+		if (five)
+			hash += 0x91e7 * load16(p + 3);
+		keys[i] = (hash & 65535) >> shift;
+	}
+#endif
+}
+
 static void lookup(struct finder* f, const uint8_t* data, size_t from, unsigned size, unsigned effort)
 {
 	/* Compare the last candidate with its successor to detect runs. */
@@ -572,12 +641,11 @@ static void lookup(struct finder* f, const uint8_t* data, size_t from, unsigned 
 		uint16_t* table = round ? f->second : f->table;
 		unsigned shift = f->shift[round];
 		int five = effort && !round;
+		uint16_t* keys = f->keys;
+		make_hashes(keys, data, n, shift, five);
 		for (unsigned i = 0; i < n; ++i) {
 			const uint8_t* p = data + i;
-			unsigned hash = 0x7a35 * load16(p) + 0xb2ad * load16(p + (five ? 2 : 1));
-			if (five)
-				hash += 0x91e7 * load16(p + 3);
-			unsigned key = (hash & 65535) >> shift;
+			unsigned key = keys[i];
 			uint16_t position = from + i;
 			unsigned d = (uint16_t)(position - table[key]);
 			table[key] = position;
