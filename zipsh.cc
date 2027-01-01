@@ -29,6 +29,9 @@
 
 using namespace std;
 
+/**
+ * Read the uncompressed data, checking also its crc.
+ */
 void zip_entry::uncompressed_read(unsigned char* uncompressed_data) const
 {
 	assert(data);
@@ -54,6 +57,10 @@ void zip_entry::uncompressed_read(unsigned char* uncompressed_data) const
 	} else {
 		throw error_unsupported() << "Unsupported compression method on file " << name_get();
 	}
+
+	if (info.crc32 != crc32(0, uncompressed_data, uncompressed_size_get())) {
+		throw error_invalid() << "Invalid crc on file " << name_get();
+	}
 }
 
 void zip_entry::test() const
@@ -64,10 +71,6 @@ void zip_entry::test() const
 
 	try {
 		uncompressed_read(uncompressed_data);
-
-		if (info.crc32 != crc32(0, uncompressed_data, uncompressed_size_get())) {
-			throw error_invalid() << "Invalid crc on file " << name_get();
-		}
 	} catch (...) {
 		data_free(uncompressed_data);
 		throw;
@@ -133,10 +136,6 @@ bool zip_entry::shrink(shrink_t level)
 	data_ptr uncompressed_data(data_alloc(uncompressed_size_get()));
 
 	uncompressed_read(uncompressed_data);
-
-	if (info.crc32 != crc32(0, uncompressed_data, uncompressed_size_get())) {
-		throw error_invalid() << "Invalid crc on file " << name_get();
-	}
 
 	// previous compressed data
 	// it takes the ownership, to always have a single owner also if an allocation fails
