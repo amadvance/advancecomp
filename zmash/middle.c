@@ -613,6 +613,82 @@ static void lookup(struct finder* f, const uint8_t* data, size_t from, unsigned 
 	}
 }
 
+/* A run can continue at the next position only if all eight preceding
+ * bytes match and the distance stays the same. Keep its first bit. */
+#if defined(ZMASH_X86)
+__attribute__((target("sse4.1")))
+static void simd_runs(const struct finder* f, unsigned end, unsigned need, uint16_t* runs)
+{
+	__m128i threshold = _mm_set1_epi8((char)need);
+	unsigned carry = 0;
+	for (unsigned i = 0; i < end; i += 16) {
+		const uint16_t* d = f->distance + i;
+		__m128i a = _mm_cmpeq_epi16(_mm_loadu_si128((const __m128i*)d),
+			_mm_loadu_si128((const __m128i*)(d + 1)));
+		__m128i b = _mm_cmpeq_epi16(_mm_loadu_si128((const __m128i*)(d + 8)),
+			_mm_loadu_si128((const __m128i*)(d + 9)));
+		__m128i same = _mm_packs_epi16(a, b);
+		__m128i front = _mm_loadu_si128((const __m128i*)(f->front + i));
+		__m128i len = _mm_loadu_si128((const __m128i*)(f->length + i));
+		__m128i full = _mm_cmpeq_epi8(front, _mm_set1_epi8(-1));
+		__m128i open = _mm_and_si128(_mm_cmpeq_epi8(len, _mm_set1_epi8(8)),
+			_mm_cmpeq_epi8(_mm_min_epu8(front, threshold), threshold));
+		unsigned run = _mm_movemask_epi8(_mm_or_si128(full, _mm_andnot_si128(same, open)));
+		unsigned more = _mm_movemask_epi8(_mm_and_si128(full, same));
+		runs[i / 16] = run & ~((more << 1) | carry);
+		carry = more >> 15;
+	}
+}
+#elif defined(ZMASH_NEON)
+static void simd_runs(const struct finder* f, unsigned end, unsigned need, uint16_t* runs)
+{
+	static const uint8_t bits[8] = { 1, 2, 4, 8, 16, 32, 64, 128 };
+	uint8x16_t carry = vdupq_n_u8(0);
+	for (unsigned i = 0; i < end; i += 16) {
+		const uint16_t* d = f->distance + i;
+		uint16x8_t a = vceqq_u16(vld1q_u16(d), vld1q_u16(d + 1));
+		uint16x8_t b = vceqq_u16(vld1q_u16(d + 8), vld1q_u16(d + 9));
+		uint8x16_t same = vcombine_u8(vmovn_u16(a), vmovn_u16(b));
+		uint8x16_t front = vld1q_u8(f->front + i), len = vld1q_u8(f->length + i);
+		uint8x16_t full = vceqq_u8(front, vdupq_n_u8(255));
+		uint8x16_t open = vandq_u8(vceqq_u8(len, vdupq_n_u8(8)), vcgeq_u8(front, vdupq_n_u8(need)));
+		uint8x16_t more = vandq_u8(full, same);
+		uint8x16_t run = vbicq_u8(vorrq_u8(full, vbicq_u8(open, same)), vextq_u8(carry, more, 15));
+		carry = more;
+		uint8x8_t mask = vld1_u8(bits);
+		uint8x8_t sum = vpadd_u8(vand_u8(vget_low_u8(run), mask), vand_u8(vget_high_u8(run), mask));
+		sum = vpadd_u8(sum, sum);
+		sum = vpadd_u8(sum, sum);
+		runs[i / 16] = vget_lane_u8(sum, 0) | (vget_lane_u8(sum, 1) << 8);
+	}
+}
+#endif
+
+static void find_runs(const struct finder* f, unsigned end, unsigned need, uint16_t* runs)
+{
+#if defined(ZMASH_X86)
+	if (__builtin_cpu_supports("sse4.1")) {
+		simd_runs(f, end, need, runs);
+		return;
+	}
+#endif
+#if defined(ZMASH_NEON)
+	simd_runs(f, end, need, runs);
+#else
+	unsigned before = 0;
+	for (unsigned i = 0; i < end; i += 16) {
+		unsigned mask = 0;
+		for (unsigned j = i; j < i + 16; ++j) {
+			int same = f->distance[j] == f->distance[j + 1];
+			int run = f->front[j] == 255 || (!same && f->front[j] >= need && f->length[j] == 8);
+			mask |= (run && !before) << (j - i);
+			before = run && same;
+		}
+		runs[i / 16] = mask;
+	}
+#endif
+}
+
 /* middle/long.rs. Extend runs only once and retain successive
  * improvements. A bounded number of 32-byte steps keeps work linear. */
 static void long_matches(struct finder* f, const uint8_t* data, size_t from,
@@ -620,16 +696,22 @@ static void long_matches(struct finder* f, const uint8_t* data, size_t from,
 {
 	unsigned newest[64];
 	memset(newest, 0xff, sizeof(newest));
-	unsigned count = 0, best = 0, steps = 0, before = 0;
-	unsigned need = size < 1024 ? 0 : 192;
-	for (unsigned i = 0; i < end; ++i) {
-		unsigned d = f->distance[i];
-		int same = d == f->distance[i + 1];
-		int run = f->front[i] == 255 || (!same && f->front[i] >= need && f->length[i] == 8);
-		int take = run && !before;
-		before = run && same;
-		if (!take)
+	unsigned count = 0, best = 0, steps = 0;
+	uint16_t runs[CHUNK / 16];
+	find_runs(f, end, size < 1024 ? 0 : 192, runs);
+	unsigned part = 0, mask = 0;
+	while (mask || part < end / 16) {
+		if (!mask) {
+			mask = runs[part++];
 			continue;
+		}
+#if defined(__GNUC__)
+		unsigned i = (part - 1) * 16 + __builtin_ctz(mask);
+#else
+		unsigned i = (part - 1) * 16 + log2_floor(mask & -mask);
+#endif
+		mask &= mask - 1;
+		unsigned d = f->distance[i];
 		unsigned a = i, b = i + f->length[i], slot = (d - 1) % 64;
 		unsigned min = d > from ? d - from : 0;
 		for (;;) {
