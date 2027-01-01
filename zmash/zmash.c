@@ -9,15 +9,17 @@
 enum {
 	REGION = 1 << 20, OPTIONS = 8 * REGION, BLOCKS = 2048,
 	WAYS = 4, PASSES = 6, PLACES = 512, LEVELS = 6,
-	SYMBOL = 9, COST = 14, LITERAL = 30
+	SYMBOL = 9, COST = 14, LITERAL = 30,
+	LENS = SYMBOLS - 4, UNIT = 16 << 5, CHANGE = 16
 };
 
 typedef uint32_t Row[WAYS];
 
 struct best {
 	void (*find_paths)(struct best*, const uint8_t*, unsigned, unsigned, int);
+	void (*find_lengths)(struct best*, const uint32_t*, uint32_t*, const uint64_t*);
 	struct encoder enc;
-	uint64_t rows[SYMBOLS - 4 + 1][17];
+	uint8_t rows[LENS + 1][17];
 	Counts model, known;
 	unsigned known_tries;
 	unsigned count;
@@ -41,16 +43,34 @@ static uint64_t make_header(struct best* b, const uint32_t* model)
 	return zmash_header_size(e);
 }
 
-/* best/lens.rs. Costs are in sixteenths of a bit. The low five bits
- * record the length and whether it changed, for the backwards walk.
- * Skip the two reserved symbols at the end of each alphabet. */
-static void find_lengths(struct best* b, const uint32_t* counts, uint32_t* model,
-	const uint64_t prices[2])
+/* Skip the two reserved symbols at the end of each alphabet. */
+static inline unsigned coded_symbol(unsigned i)
 {
-	enum { UNIT = 16 << 5, CHANGE = 16, LENS = SYMBOLS - 4 };
+	return i < OFFSETS - 2 ? i : i + 2;
+}
+
+/* Walk backwards from the least total cost. The last entry of a row
+ * is the best length of its symbol. */
+static void choose_lengths(struct best* b, const uint32_t* counts, uint32_t* model)
+{
+	unsigned last = b->rows[LENS][16];
+	for (unsigned i = LENS; i-- > 0; ) {
+		unsigned s = coded_symbol(i);
+		unsigned len = last & 15;
+		model[s] = len ? 1U << (15 - len) : counts[s] != 0;
+		last = b->rows[i][last & CHANGE ? 16 : len];
+	}
+}
+
+/* best/lens.rs. Costs are in sixteenths of a bit. The low five bits
+ * record the length and whether it changed, and are all that the
+ * backwards walk needs. */
+static void find_lengths_scalar(struct best* b, const uint32_t* counts, uint32_t* model,
+	const uint64_t* prices)
+{
 	/* The cost of changing length and the price of code space are
 	 * shared by all symbols of an alphabet. */
-	uint64_t change_cost[16], share[2][16];
+	uint64_t change_cost[16], share[2][16], total[16] = { 0 }, least = 0;
 	for (unsigned len = 0; len < 16; ++len) {
 		unsigned bits = b->enc.header.lens[len];
 		change_cost[len] = (bits ? bits : 8) * UNIT + CHANGE;
@@ -58,36 +78,32 @@ static void find_lengths(struct best* b, const uint32_t* counts, uint32_t* model
 			share[k][len] = len ? ((prices[k] >> (len - 1)) << 5) + len : 0;
 	}
 	for (unsigned i = 0; i < LENS; ++i) {
-		unsigned s = i < OFFSETS - 2 ? i : i + 2;
+		unsigned s = coded_symbol(i);
 		const uint64_t* cost = share[s >= OFFSETS];
-		uint64_t count = (uint64_t)counts[s] * UNIT;
-		uint64_t* row = b->rows[i];
-		uint64_t* next = b->rows[i + 1];
-		uint64_t least = row[16] >> 5 << 5;
+		uint64_t count = counts[s];
+		uint8_t* row = b->rows[i + 1];
+		count *= UNIT;
 		/* Zero length rules out any symbol in use. */
-		uint64_t same_zero = (row[0] >> 5 << 5) + (3 << 5);
+		uint64_t same_zero = (total[0] >> 5 << 5) + (3 << 5);
 		uint64_t change_zero = least + change_cost[0];
-		next[0] = (same_zero < change_zero ? same_zero : change_zero) + (count << 20);
-		uint64_t best = next[0];
+		total[0] = (same_zero < change_zero ? same_zero : change_zero) + (count << 20);
+		row[0] = total[0] & 31;
+		uint64_t best = total[0];
 #if defined(__GNUC__) && __GNUC__ >= 8
 #pragma GCC unroll 15
 #endif
 		for (unsigned len = 1; len < 16; ++len) {
-			uint64_t same = (row[len] >> 5 << 5) + (12 << 5);
+			uint64_t same = (total[len] >> 5 << 5) + (12 << 5);
 			uint64_t change = least + change_cost[len];
-			next[len] = (same < change ? same : change) + count * len + cost[len];
-			if (next[len] < best)
-				best = next[len];
+			total[len] = (same < change ? same : change) + count * len + cost[len];
+			row[len] = total[len] & 31;
+			if (total[len] < best)
+				best = total[len];
 		}
-		next[16] = best;
+		row[16] = best & 31;
+		least = best >> 5 << 5;
 	}
-	uint64_t last = b->rows[LENS][16];
-	for (unsigned i = LENS; i-- > 0; ) {
-		unsigned s = i < OFFSETS - 2 ? i : i + 2;
-		unsigned len = last & 15;
-		model[s] = len ? 1U << (15 - len) : counts[s] != 0;
-		last = b->rows[i][last & CHANGE ? 16 : len];
-	}
+	choose_lengths(b, counts, model);
 }
 
 static void improve(struct best* b, unsigned block, unsigned tries)
@@ -117,7 +133,7 @@ static void improve(struct best* b, unsigned block, unsigned tries)
 				sum[i >= OFFSETS] += model[i];
 			for (unsigned i = 0; i < 2; ++i)
 				prices[i] = prices[i] * sum[i] >> 15;
-			find_lengths(b, counts, model, prices);
+			b->find_lengths(b, counts, model, prices);
 		}
 	}
 
@@ -253,7 +269,7 @@ static unsigned search(struct best* b, const uint8_t* input, size_t size, size_t
 
 /* best/way.rs. Costs wrap modulo 2^32. Only differences between
  * nearby costs matter. The low 14 bits select a step on ties. */
-#if !defined(ZMASH_NEON) && !(defined(ZMASH_X86) && defined(__SSE2__))
+#if !defined(ZMASH_NEON)
 static inline uint32_t less(uint32_t a, uint32_t b)
 {
 	return (a - b) >> 31 ? a : b;
@@ -315,34 +331,38 @@ typedef __m128i Vec;
 #define ADD _mm_add_epi32
 #define AND _mm_and_si128
 #define OR _mm_or_si128
+#define SUB _mm_sub_epi32
+#define MUL _mm_mullo_epi32
+#define MIN _mm_min_epu32
 #define SWAP_LANES(x) _mm_shuffle_epi32(x, _MM_SHUFFLE(2, 3, 0, 1))
 #define SWAP_PAIRS(x) _mm_shuffle_epi32(x, _MM_SHUFFLE(1, 0, 3, 2))
 #define FIRST(x) ((uint32_t)_mm_cvtsi128_si32(x))
 
 /* Rows need only be aligned to uint32_t, including on 32-bit hosts. */
-static inline __attribute__((target("sse2"))) Vec load_row(const Row row)
+static inline __attribute__((target("sse4.1"))) Vec load_row(const Row row)
 {
 	Vec v;
 	memcpy(&v, row, sizeof(v));
 	return v;
 }
 
-static inline __attribute__((target("sse2"))) void store_row(Row row, Vec v)
+static inline __attribute__((target("sse4.1"))) void store_row(Row row, Vec v)
 {
 	memcpy(row, &v, sizeof(v));
 }
 
-static inline __attribute__((target("sse2"))) void save_steps(uint16_t* steps, Vec v)
+static inline __attribute__((target("sse4.1"))) void save_steps(uint16_t* steps, Vec v)
 {
 	/* A step has only 14 bits, so signed packing never saturates. */
 	Vec packed = _mm_packs_epi32(v, v);
 	memcpy(steps, &packed, WAYS * sizeof(*steps));
 }
 
-static inline __attribute__((target("sse2"))) Vec less_sse2(Vec a, Vec b)
+/* Values are below 256, so signed packing never saturates. */
+static inline __attribute__((target("sse4.1"))) void save_bytes(uint8_t* to, const Vec* v)
 {
-	Vec diff = _mm_sub_epi32(a, b);
-	return _mm_sub_epi32(a, _mm_andnot_si128(_mm_srai_epi32(diff, 31), diff));
+	Vec packed = _mm_packus_epi16(_mm_packs_epi32(v[0], v[1]), _mm_packs_epi32(v[2], v[3]));
+	memcpy(to, &packed, sizeof(packed));
 }
 
 static inline __attribute__((target("sse4.1"))) Vec less_sse41(Vec a, Vec b)
@@ -350,10 +370,6 @@ static inline __attribute__((target("sse4.1"))) Vec less_sse41(Vec a, Vec b)
 	Vec diff = _mm_sub_epi32(a, b);
 	return _mm_sub_epi32(a, _mm_max_epi32(diff, _mm_setzero_si128()));
 }
-
-#define PATHS __attribute__((target("sse2"))) find_paths_sse2
-#define LESS less_sse2
-#include "paths.h"
 
 #define PATHS __attribute__((target("sse4.1"))) find_paths_sse41
 #define LESS less_sse41
@@ -365,6 +381,9 @@ typedef uint32x4_t Vec;
 #define ADD vaddq_u32
 #define AND vandq_u32
 #define OR vorrq_u32
+#define SUB vsubq_u32
+#define MUL vmulq_u32
+#define MIN vminq_u32
 #define SWAP_LANES vrev64q_u32
 #define SWAP_PAIRS(x) vextq_u32(x, x, 2)
 #define FIRST(x) vgetq_lane_u32(x, 0)
@@ -376,6 +395,13 @@ static inline void save_steps(uint16_t* steps, Vec v)
 	vst1_u16(steps, vmovn_u32(v));
 }
 
+static inline void save_bytes(uint8_t* to, const Vec* v)
+{
+	uint16x8_t low = vcombine_u16(vmovn_u32(v[0]), vmovn_u32(v[1]));
+	uint16x8_t high = vcombine_u16(vmovn_u32(v[2]), vmovn_u32(v[3]));
+	vst1q_u8(to, vcombine_u8(vmovn_u16(low), vmovn_u16(high)));
+}
+
 static inline Vec less_neon(Vec a, Vec b)
 {
 	int32x4_t diff = vreinterpretq_s32_u32(vsubq_u32(a, b));
@@ -385,35 +411,110 @@ static inline Vec less_neon(Vec a, Vec b)
 #define PATHS find_paths_neon
 #define LESS less_neon
 #include "paths.h"
+#endif
+
+#if defined(ZMASH_X86) || defined(ZMASH_NEON)
+/* The same as find_lengths_scalar(), for all 16 lengths of a symbol at
+ * once. Costs are relative to the least one of the previous symbol.
+ * With these limits they fit in 32 bits: one symbol adds at most
+ * 2^31 + 2^26 + 2^13, and the least cost stays below 2^30 + 2^18. */
+#if defined(ZMASH_X86)
+__attribute__((target("sse4.1")))
+#endif
+static void find_lengths_simd(struct best* b, const uint32_t* counts, uint32_t* model,
+	const uint64_t* prices)
+{
+	static const uint32_t ramp[WAYS] = { 0, 1, 2, 3 };
+	static const uint32_t repeat[2][WAYS] = {
+		{ 3 << 5, 12 << 5, 12 << 5, 12 << 5 }, { 12 << 5, 12 << 5, 12 << 5, 12 << 5 }
+	};
+	/* Zero length rules out any symbol in use. */
+	static const uint32_t rule[2][WAYS] = { { 0 }, { 1U << 31 } };
+	uint32_t all = 0;
+	for (unsigned s = 0; s < SYMBOLS; ++s)
+		all |= counts[s];
+	if (all >> 17 || (prices[0] | prices[1]) >> 26) {
+		find_lengths_scalar(b, counts, model, prices);
+		return;
+	}
+
+	uint32_t change_cost[16], share[2][16];
+	for (unsigned len = 0; len < 16; ++len) {
+		unsigned bits = b->enc.header.lens[len];
+		change_cost[len] = (bits ? bits : 8) * UNIT + CHANGE;
+		for (unsigned k = 0; k < 2; ++k)
+			share[k][len] = len ? ((prices[k] >> (len - 1)) << 5) + len : 0;
+	}
+	const Vec low = SPLAT(31), high = SPLAT(~31U), steps = load_row(ramp);
+	const Vec unused = load_row(rule[0]), used = load_row(rule[1]);
+	Vec same[4], change[4], space[2][4], total[4];
+	for (unsigned j = 0; j < 4; ++j) {
+		same[j] = load_row(repeat[j != 0]);
+		change[j] = load_row(change_cost + 4 * j);
+		space[0][j] = load_row(share[0] + 4 * j);
+		space[1][j] = load_row(share[1] + 4 * j);
+		total[j] = unused;
+	}
+	for (unsigned i = 0; i < LENS; ++i) {
+		unsigned s = coded_symbol(i);
+		const Vec* cost = space[s >= OFFSETS];
+		uint32_t count = counts[s] * UNIT;
+		Vec bits = MUL(SPLAT(count), steps), more = SPLAT(4 * count), marks[4];
+		Vec takes = OR(bits, count ? used : unused);
+#if defined(__GNUC__) && __GNUC__ >= 8
+#pragma GCC unroll 4
+#endif
+		for (unsigned j = 0; j < 4; ++j) {
+			Vec before = MIN(ADD(AND(total[j], high), same[j]), change[j]);
+			total[j] = ADD(ADD(before, takes), cost[j]);
+			marks[j] = AND(total[j], low);
+			takes = bits = ADD(bits, more);
+		}
+		Vec best = MIN(MIN(total[0], total[1]), MIN(total[2], total[3]));
+		best = MIN(best, SWAP_PAIRS(best));
+		best = MIN(best, SWAP_LANES(best));
+		save_bytes(b->rows[i + 1], marks);
+		b->rows[i + 1][16] = FIRST(best) & 31;
+		best = AND(best, high);
+#if defined(__GNUC__) && __GNUC__ >= 8
+#pragma GCC unroll 4
+#endif
+		for (unsigned j = 0; j < 4; ++j)
+			total[j] = SUB(total[j], best);
+	}
+	choose_lengths(b, counts, model);
+}
+#endif
+
+#if defined(ZMASH_NEON)
 #undef load_row
 #undef store_row
 #endif
-
 #undef SPLAT
 #undef ADD
 #undef AND
 #undef OR
+#undef SUB
+#undef MUL
+#undef MIN
 #undef SWAP_LANES
 #undef SWAP_PAIRS
 #undef FIRST
 
 /* Choose once per input, without a shared mutable dispatch table. */
-static void select_paths(struct best* b)
+static void select_simd(struct best* b)
 {
+	b->find_lengths = find_lengths_scalar;
 #if defined(ZMASH_X86)
-	if (__builtin_cpu_supports("sse4.1"))
+	if (__builtin_cpu_supports("sse4.1")) {
 		b->find_paths = find_paths_sse41;
-#if defined(__SSE2__)
-	else
-		b->find_paths = find_paths_sse2;
-#else
-	else if (__builtin_cpu_supports("sse2"))
-		b->find_paths = find_paths_sse2;
-	else
+		b->find_lengths = find_lengths_simd;
+	} else {
 		b->find_paths = find_paths_scalar;
-#endif
+	}
 #elif defined(ZMASH_NEON)
 	b->find_paths = find_paths_neon;
+	b->find_lengths = find_lengths_simd;
 #else
 	b->find_paths = find_paths_scalar;
 #endif
@@ -664,7 +765,7 @@ enum zmash_result zmash_deflate(const unsigned char* input, size_t len,
 	b->enc.out.data = output;
 	b->enc.out.capacity = *size;
 	zmash_init_tables(&b->enc);
-	select_paths(b);
+	select_simd(b);
 	size_t base = 0;
 	while (base < len && !b->enc.out.full) {
 		unsigned n = search(b, input, len, base);

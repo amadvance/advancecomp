@@ -20,8 +20,10 @@ come from src/deflate/best/. The block encoder implements the subset of
 src/deflate/ used by all three levels, with a scalar bit writer. The zlib wrapper
 uses zlib's adler32().
 
-The level 10 path search processes four 32-bit costs together. On x86, GCC and
-Clang select SSE4.1 at runtime, with an SSE2 fallback for level 10.
+The level 10 path search processes four 32-bit costs together, and the
+code length optimizer all 16 lengths of a symbol. On x86, GCC and Clang
+select SSE4.1 at runtime. The optimizer also uses the scalar code for
+blocks with counts too large for 32-bit costs.
 ARM builds targeting NEON use it directly. DOS, older CPUs and other targets
 use the scalar code. Define ZMASH_NO_SIMD to force the scalar path.
 

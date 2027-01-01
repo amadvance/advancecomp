@@ -1,8 +1,7 @@
 /*
  * zmash level 10. Copyright (c) 2026 Parker Loflin. MIT, see COPYING.
  *
- * One lane per path. Included once for NEON or twice for x86, with
- * different implementations of the wrapping minimum for SSE2 and SSE4.1.
+ * One lane per path, for SSE4.1 or NEON.
  */
 static void PATHS(struct best* b, const uint8_t* bytes, unsigned from, unsigned end, int blocks)
 {
