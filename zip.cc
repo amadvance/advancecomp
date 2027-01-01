@@ -160,11 +160,24 @@ bool cent_read(FILE* f, unsigned length, unsigned char*& data, unsigned& size)
 /** Code used for disk entry. */
 #define ZIP_UNIQUE_DISK 0
 
-/** Convert time_t to zip format, that uses the local time. */
+/**
+ * Convert time_t to zip format, that uses the local time.
+ * The dates out of the range 1980-2107 are limited to the nearest one representable.
+ */
 void time2zip(time_t tod, unsigned& date, unsigned& time)
 {
 	struct tm* tm = localtime(&tod);
 	assert(tm);
+	if (tm->tm_year < 80) {
+		date = 1 | (1 << 5); // 1980-01-01
+		time = 0; // 00:00:00
+		return;
+	}
+	if (tm->tm_year > 80 + 127) {
+		date = 31 | (12 << 5) | (127 << 9); // 2107-12-31
+		time = 29 | (59 << 5) | (23 << 11); // 23:59:58
+		return;
+	}
 	unsigned day = tm->tm_mday; // 1-31
 	unsigned mon = tm->tm_mon + 1; // 1-12
 	unsigned year = tm->tm_year - 80; // since 1980
