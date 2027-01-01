@@ -76,7 +76,9 @@ static adv_error png_read_chunk_header(adv_fz* f, unsigned* size, unsigned* type
  */
 adv_error adv_png_read_chunk_r(adv_fz* f, unsigned char** data, unsigned* size, unsigned* type, const char** error)
 {
+	unsigned char ct[4];
 	unsigned char cc[4];
+	unsigned crc;
 
 	if (png_read_chunk_header(f, size, type, error) != 0)
 		return -1;
@@ -98,6 +100,15 @@ adv_error adv_png_read_chunk_r(adv_fz* f, unsigned char** data, unsigned* size, 
 
 	if (fzread(cc, 4, 1, f) != 1) {
 		error_set_r(error, "Error reading the chunk crc");
+		goto err_data;
+	}
+
+	be_uint32_write(ct, *type);
+	crc = crc32(0, ct, 4);
+	if (*size)
+		crc = crc32(crc, *data, *size);
+	if (crc != be_uint32_read(cc)) {
+		error_set_r(error, "Invalid chunk crc");
 		goto err_data;
 	}
 
