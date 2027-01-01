@@ -390,6 +390,11 @@ static void compress_passes(struct passes* p, unsigned bits, const uint8_t* size
 
 	for (size_t from = 0; from < q->size && !q->enc.out.full; ) {
 		unsigned size = q->size - from < REGION ? q->size - from : REGION;
+		/* The last vector may include offsets beyond the input. */
+		unsigned pad = (0U - size) & 15;
+		if (pad)
+			for (unsigned j = 0; j < SHORTS; ++j)
+				memset(offsets(p, j) + size, 0, pad * sizeof(uint16_t));
 		lookup(p, from, size, bits, sizes);
 		long_matches(p, from, size);
 		fill_rows(p, from, size, sizes);
@@ -441,10 +446,15 @@ enum zmash_result zmash9_deflate(const unsigned char* input, size_t len,
 	for (unsigned i = 0; i < LONGEST; ++i)
 		if (sizes[i])
 			sets += 32U << (bits + sizes[i]);
-	struct passes* p = calloc(1, sizeof(*p) + sets * sizeof(struct set));
+	struct passes* p = malloc(sizeof(*p) + sets * sizeof(struct set));
 	if (!p)
 		return ZMASH_NO_MEMORY;
+	/* Most of the workspace is written a region at a time. The
+	 * queue and hash tables must start empty. */
 	struct queue* q = &p->queue;
+	memset(q, 0, sizeof(*q));
+	memset(p->tables, 0, sets * sizeof(struct set));
+	memset(p->offset, 0, sizeof(p->offset));
 	q->input = input;
 	q->size = len;
 	q->price = 300;

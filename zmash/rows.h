@@ -10,7 +10,7 @@ static void LOOKUP(struct passes* p, size_t from, unsigned size, unsigned bits,
 	unsigned prefix = from ? LONGEST : 0;
 	const uint8_t* bytes = p->queue.input + from - prefix;
 	unsigned end = prefix + size;
-	memset(p->hash, 0, (end + 4) * sizeof(*p->hash));
+	memset(p->hash, 0, (end + 4 + AHEAD) * sizeof(*p->hash));
 	for (unsigned k = 0; k < LONGEST; ++k) {
 		/* Extend all hashes by one byte, padding the region with zeros. */
 		unsigned i = 0;
