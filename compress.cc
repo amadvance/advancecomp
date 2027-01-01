@@ -210,17 +210,20 @@ static bool compress_buffer(shrink_t level, bool zlib_format, unsigned char* out
 			: compress_deflate_zlib(in_data, in_size, out_data, out_size, Z_NO_COMPRESSION, Z_DEFAULT_STRATEGY, MAX_MEM_LEVEL);
 	}
 
-	// Levels -3 and -4 keep the level 9 stream unless they can improve it.
 	size_t size = out_size;
 	zmash_result result;
 	if (level.level == shrink_fast) {
 		result = zlib_format
 			? zmash4_zlib(in_data, in_size, out_data, &size)
 			: zmash4_deflate(in_data, in_size, out_data, &size);
-	} else {
+	} else if (level.level == shrink_normal) {
 		result = zlib_format
 			? zmash9_zlib(in_data, in_size, out_data, &size)
 			: zmash9_deflate(in_data, in_size, out_data, &size);
+	} else {
+		result = zlib_format
+			? zmash_zlib(in_data, in_size, out_data, &size)
+			: zmash_deflate(in_data, in_size, out_data, &size);
 	}
 	if (result == ZMASH_NO_MEMORY)
 		throw std::bad_alloc();
@@ -228,20 +231,8 @@ static bool compress_buffer(shrink_t level, bool zlib_format, unsigned char* out
 	if (done)
 		out_size = size;
 
-	if (level.level == shrink_extra) {
-		data_ptr data(data_alloc(out_size));
-		size = out_size;
-		result = zlib_format
-			? zmash_zlib(in_data, in_size, data, &size)
-			: zmash_deflate(in_data, in_size, data, &size);
-		if (result == ZMASH_NO_MEMORY)
-			throw std::bad_alloc();
-		if (result == ZMASH_OK && (!done || size < out_size)) {
-			memcpy(out_data, data, size);
-			out_size = size;
-			done = true;
-		}
-	} else if (level.level == shrink_insane) {
+	// Level -4 keeps the zmash level 10 stream unless zopfli can improve it.
+	if (level.level == shrink_insane) {
 		ZopfliOptions options;
 		ZopfliInitOptions(&options);
 		options.numiterations = level.iter > 15 ? level.iter : 15;

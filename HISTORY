@@ -6,6 +6,12 @@
 ADVANCECOMP VERSION 3.0 2027/01
 ===============================
 
+* The -1, -2 and -3 options now use a C port of zmash at levels 4,
+  9 and 10 respectively, optimized with SSE4.1 and NEON. The
+  default is still -2. Removed the old 7z library and libdeflate.
+  The -4 option now uses zopfli with 15 iterations instead of 5,
+  and also tries zmash at level 10 and keeps the smaller result.
+  The -i option now applies only to -4.
 * Faster advmng recompression. A fast compression test chooses between
   the delta and the replacement image of each frame, avoiding in most
   cases to compress both, and almost halving the compression time.
@@ -16,12 +22,6 @@ ADVANCECOMP VERSION 3.0 2027/01
 * Added a new advdef --keep-timestamp option [squeeze69].
 * Added support for grayscale PNG images, with and without
   alpha [Wolf].
-* The -1, -2 and -3 options now use a C port of zmash at levels 4,
-  9 and 10 respectively. The default is still -2. Removed the
-  old 7z library and libdeflate. The -4 option now uses zopfli
-  with 15 iterations instead of 5. Both -3 and -4 also try
-  zmash at level 9 and keep the smaller result. The -i option
-  now applies only to -4.
 * Removed the experimental -N option of advzip. The archives created
   with it can be converted with the version 2.6, recompressing
   them without the -N option.
