@@ -441,30 +441,39 @@ void convert_header(adv_mng_write* mng, adv_fz* f, unsigned* fc, unsigned frame_
 	}
 }
 
+/**
+ * Convert a 4 bytes per pixel RGBA image to a 3 bytes per pixel RGB one, discarding the alpha channel.
+ */
+static unsigned char* remove_alpha(unsigned pix_width, unsigned pix_height, const unsigned char* pix_ptr, unsigned pix_scanline, unsigned* dst_scanline)
+{
+	unsigned char* dst_ptr;
+	unsigned i, j;
+
+	*dst_scanline = 3 * pix_width;
+	dst_ptr = data_alloc(*dst_scanline * pix_height);
+
+	for (i = 0; i < pix_height; ++i) {
+		const unsigned char* p0 = pix_ptr + i * pix_scanline;
+		unsigned char* p1 = dst_ptr + i * *dst_scanline;
+		for (j = 0; j < pix_width; ++j) {
+			p1[0] = p0[0];
+			p1[1] = p0[1];
+			p1[2] = p0[2];
+			p0 += 4;
+			p1 += 3;
+		}
+	}
+
+	return dst_ptr;
+}
+
 void convert_image(adv_mng_write* mng, adv_fz* f_out, unsigned* fc, unsigned pix_width, unsigned pix_height, unsigned pix_pixel, unsigned char* pix_ptr, unsigned pix_scanline, unsigned char* pal_ptr, unsigned pal_size, adv_scroll_coord* scc)
 {
 	if (opt_noalpha && pix_pixel == 4) {
-		/* convert to 3 bytes per pixel */
-		unsigned dst_pixel = 3;
-		unsigned dst_scanline = 3 * pix_width;
-		data_ptr dst_ptr;
+		unsigned dst_scanline;
+		data_ptr dst_ptr(remove_alpha(pix_width, pix_height, pix_ptr, pix_scanline, &dst_scanline));
 
-		dst_ptr = data_alloc(dst_scanline * pix_height);
-
-		unsigned i, j;
-		for (i = 0; i < pix_height; ++i) {
-			const unsigned char* p0 = pix_ptr + i * pix_scanline;
-			unsigned char* p1 = dst_ptr + i * dst_scanline;
-			for (j = 0; j < pix_width; ++j) {
-				p1[0] = p0[0];
-				p1[1] = p0[1];
-				p1[2] = p0[2];
-				p0 += 4;
-				p1 += 3;
-			}
-		}
-
-		convert_image(mng, f_out, fc, pix_width, pix_height, dst_pixel, dst_ptr, dst_scanline, 0, 0, scc);
+		convert_image(mng, f_out, fc, pix_width, pix_height, 3, dst_ptr, dst_scanline, 0, 0, scc);
 	} else {
 		if (scc) {
 			mng_write_image(mng, f_out, fc, pix_width, pix_height, pix_pixel, pix_ptr, pix_scanline, pal_ptr, pal_size, scc->x, scc->y);
@@ -798,6 +807,10 @@ void extract(const string& path_src)
 					data_ptr dst_ptr(dst_ptr_ext);
 
 					png_write(f_out, pix_width, pix_height, dst_pixel, dst_ptr, dst_scanline, 0, 0, 0, 0, opt_level);
+				} else if (pix_pixel == 4) {
+					data_ptr dst_ptr(remove_alpha(pix_width, pix_height, pix_ptr, pix_scanline, &dst_scanline));
+
+					png_write(f_out, pix_width, pix_height, 3, dst_ptr, dst_scanline, 0, 0, 0, 0, opt_level);
 				} else {
 					png_write(f_out, pix_width, pix_height, pix_pixel, pix_ptr, pix_scanline, pal_ptr, pal_size, 0, 0, opt_level);
 				}
