@@ -1288,9 +1288,24 @@ enum zmash_result zmash4_deflate(const unsigned char* input, size_t len,
 		*size = 2;
 		return ZMASH_OK;
 	}
-	struct queue* q = calloc(1, len <= SMALL ? sizeof(struct small) : sizeof(struct middle));
+	struct queue* q = malloc(len <= SMALL ? sizeof(struct small) : sizeof(struct middle));
 	if (!q)
 		return ZMASH_NO_MEMORY;
+	/* The lists, spans and candidate buffers are filled as we go.
+	 * Clear the state and the padding read by the last SIMD group. */
+	memset(q, 0, sizeof(*q));
+	if (len <= SMALL) {
+		struct small* s = (struct small*)q;
+		memset(s->hash, 0, sizeof(s->hash));
+	} else {
+		struct middle* m = (struct middle*)q;
+		struct finder* f = &m->search.finder;
+		memset(&m->prices, 0, sizeof(m->prices));
+		memset(f->distance, 0, sizeof(f->distance));
+		memset(f->length, 0, sizeof(f->length));
+		memset(f->front, 0, sizeof(f->front));
+		memset(&f->paths, 0, sizeof(f->paths));
+	}
 	q->price = 500;
 	q->input = input;
 	q->size = len;
