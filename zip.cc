@@ -22,7 +22,6 @@
 
 #if defined(__WIN32__)
 #include <windows.h>
-#include <vector>
 #elif HAVE_NAME_ICONV
 #include <iconv.h>
 #include <langinfo.h>
@@ -38,11 +37,13 @@
 
 #include <zlib.h>
 
+#include <algorithm>
 #include <iostream>
 #include <iomanip>
 #include <string>
 #include <sstream>
 #include <set>
+#include <vector>
 
 using namespace std;
 
@@ -1055,6 +1056,11 @@ void zip::reopen()
 	open();
 }
 
+static bool zip_offset_less(const zip_entry* a, const zip_entry* b)
+{
+	return a->offset_get() < b->offset_get();
+}
+
 /**
  * Load a zip file.
  */
@@ -1064,82 +1070,43 @@ void zip::load()
 
 	flag.modify = false;
 
+	// Read in physical order without changing the central directory order.
+	vector<zip_entry*> entries;
+	entries.reserve(size());
+	for (iterator i = begin(); i != end(); ++i)
+		entries.push_back(&*i);
+	sort(entries.begin(), entries.end(), zip_offset_less);
+
 	FILE* f = fopen(path.c_str(), "rb");
 	if (!f)
 		throw error() << "Failed open for reading";
 
 	try {
 		unsigned long long offset = 0;
-		unsigned count = 0;
 
-		while (offset < info.offset_to_start_of_cent_dir) {
+		for (size_t i = 0; i < entries.size(); ++i) {
 			unsigned char buf[ZIP_LO_FIXED];
+			unsigned long long start = entries[i]->offset_get();
+			unsigned long long end_offset = i + 1 < entries.size()
+				? entries[i + 1]->offset_get() : info.offset_to_start_of_cent_dir;
 
-			// search the next item, assume entries in random order
-			iterator next;
-			bool next_set = false;
-			for (iterator i = begin(); i != end(); ++i) {
-				if (i->offset_get() >= offset) {
-					if (!next_set || i->offset_get() < next->offset_get()) {
-						next_set = true;
-						next = i;
-					}
-				}
-			}
-
-			// if not found exit
-			if (!next_set) {
-				if (pedantic)
-					throw error_invalid() << info.offset_to_start_of_cent_dir - offset << " unused bytes after the last local header at offset " << offset;
-				else
-					break;
-			}
-
-			// check for invalid start
-			if (next->offset_get() >= info.offset_to_start_of_cent_dir) {
+			if (start >= info.offset_to_start_of_cent_dir || end_offset > info.offset_to_start_of_cent_dir)
 				throw error_invalid() << "Overflow in central directory";
-			}
+			if (start < offset || end_offset < start + ZIP_LO_FIXED)
+				throw error_invalid() << "Invalid local header size at offset " << start;
 
 			// check for a data hole
-			if (next->offset_get() > offset) {
+			if (start > offset) {
 				if (pedantic)
-					throw error_invalid() << next->offset_get() - offset << " unused bytes at offset " << offset;
-				else {
-					// set the correct position
-					if (fseeko(f, next->offset_get(), SEEK_SET) != 0)
-						throw error() << "Failed fseek";
-					offset = next->offset_get();
-				}
-			}
-
-			// search the next item, assume entries in random order
-			iterator next_next;
-			bool next_next_set = false;
-			for (iterator i = begin(); i != end(); ++i) {
-				if (i->offset_get() > offset) {
-					if (!next_next_set || i->offset_get() < next_next->offset_get()) {
-						next_next_set = true;
-						next_next = i;
-					}
-				}
-			}
-
-			unsigned long long end_offset;
-			if (next_next_set)
-				end_offset = next_next->offset_get();
-			else
-				end_offset = info.offset_to_start_of_cent_dir;
-
-			if (end_offset < (unsigned long long)next->offset_get() + ZIP_LO_FIXED) {
-				throw error_invalid() << "Invalid local header size at offset " << offset;
+					throw error_invalid() << start - offset << " unused bytes at offset " << offset;
+				if (fseeko(f, start, SEEK_SET) != 0)
+					throw error() << "Failed fseek";
 			}
 
 			if (fread(buf, ZIP_LO_FIXED, 1, f) != 1)
 				throw error() << "Failed read";
 
-			next->load_local(buf, f, end_offset - next->offset_get() - ZIP_LO_FIXED);
-
-			++count;
+			entries[i]->load_local(buf, f, end_offset - start - ZIP_LO_FIXED);
 
 			off_t pos = ftello(f);
 			if (pos < 0)
@@ -1147,13 +1114,8 @@ void zip::load()
 			offset = pos;
 		}
 
-		if (offset != info.offset_to_start_of_cent_dir) {
-			if (pedantic)
-				throw error_invalid() << "Invalid central directory start";
-		}
-
-		if (count != size())
-			throw error_invalid() << "Invalid central directory, expected " << size() << " local headers, got " << count;
+		if (pedantic && offset != info.offset_to_start_of_cent_dir)
+			throw error_invalid() << info.offset_to_start_of_cent_dir - offset << " unused bytes after the last local header at offset " << offset;
 
 	} catch (...) {
 		fclose(f);
