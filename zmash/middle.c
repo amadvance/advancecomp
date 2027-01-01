@@ -717,10 +717,22 @@ static void long_matches(struct finder* f, const uint8_t* data, size_t from,
 		for (;;) {
 			unsigned low = a > min + 32 ? a - 32 : min;
 			unsigned high = min_unsigned(b + 32, limit);
+			/* Stay inside the window even when a run starts at its edge. */
+#if defined(__GNUC__)
+			while (a >= low + 8) {
+				const uint8_t* p = data + a - 8;
+				uint64_t diff = load64(p) ^ load64(p - d);
+				if (diff) {
+					a -= __builtin_clzll(diff) / 8;
+					break;
+				}
+				a -= 8;
+			}
+#endif
 			while (a > low && data[a - 1] == data[(int)a - 1 - (int)d])
 				--a;
-			while (b < high && data[b] == data[(int)b - (int)d])
-				++b;
+			if (b < high)
+				b += match_length(data + b, data + b - d, high - b);
 			if (++steps > CHUNK / 2 || !((a == low && a > min) || (b == high && b < limit)))
 				break;
 			if ((newest[slot] & 65535) == d && (newest[slot] >> 16) >= i) {
