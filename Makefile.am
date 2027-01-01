@@ -4,7 +4,7 @@ zmash_SOURCES = zmash/zmash.c zmash/middle.c zmash/passes.c
 
 zmash/zmash.$(OBJEXT): zmash/zmash.h zmash/block.h zmash/paths.h
 zmash/middle.$(OBJEXT): zmash/zmash.h zmash/block.h zmash/middle.h zmash/middle_paths.h
-zmash/passes.$(OBJEXT): zmash/zmash.h zmash/block.h zmash/middle.h zmash/ways.h
+zmash/passes.$(OBJEXT): zmash/zmash.h zmash/block.h zmash/middle.h zmash/rows.h zmash/ways.h
 
 zopfli_SOURCES = \
 	zopfli/blocksplitter.c \
@@ -143,6 +143,7 @@ noinst_HEADERS = \
 	lib/extra.h \
 	zmash/block.h \
 	zmash/middle.h \
+	zmash/rows.h \
 	zmash/ways.h \
 	zmash/middle_paths.h \
 	zmash/paths.h \
