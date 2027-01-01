@@ -30,7 +30,6 @@
 
 using namespace std;
 
-#if !defined(__WIN32__) && !defined(__MSDOS__)
 /**
  * Get the length of the UTF-8 multibyte char at the specified position.
  * \return 0 if it's not a valid one.
@@ -56,9 +55,25 @@ static size_t utf8_length(const string& s, size_t pos)
 		if (((unsigned char)s[pos + i] & 0xC0) != 0x80)
 			return 0;
 
+	// Exclude overlong sequences, surrogates and values above U+10FFFF.
+	unsigned char next = s[pos + 1];
+	if ((c == 0xE0 && next < 0xA0) || (c == 0xED && next >= 0xA0)
+		|| (c == 0xF0 && next < 0x90) || (c == 0xF4 && next >= 0x90))
+		return 0;
+
 	return len;
 }
-#endif
+
+bool file_is_utf8(const string& s)
+{
+	for (size_t i = 0; i < s.length(); ) {
+		size_t len = (unsigned char)s[i] < 0x80 ? 1 : utf8_length(s, i);
+		if (!len)
+			return false;
+		i += len;
+	}
+	return true;
+}
 
 string printable(const string& s)
 {

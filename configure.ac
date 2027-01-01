@@ -36,6 +36,20 @@ AC_HEADER_SYS_WAIT
 AC_CHECK_HEADERS([dirent.h unistd.h getopt.h utime.h stdarg.h varargs.h stdint.h])
 AC_CHECK_HEADERS([sys/types.h sys/stat.h sys/time.h sys/utime.h])
 
+dnl Use the system iconv for file names in non-UTF-8 locales when available.
+AC_LANG_PUSH([C++])
+AC_LINK_IFELSE([AC_LANG_PROGRAM([[
+#include <langinfo.h>
+#include <iconv.h>
+]], [[
+	iconv_t cd = iconv_open("UTF-8", nl_langinfo(CODESET));
+	char *in = 0, *out = 0;
+	size_t left = 0, space = 0;
+	iconv(cd, &in, &left, &out, &space);
+	iconv_close(cd);
+]])], [AC_DEFINE([HAVE_NAME_ICONV], [1], [Use iconv for ZIP file names])])
+AC_LANG_POP([C++])
+
 dnl Checks for typedefs, structures, and compiler characteristics.
 AC_C_INLINE
 

@@ -23,6 +23,7 @@
 #include "zip.h"
 #include "file.h"
 
+#include <locale.h>
 #include <iostream>
 #include <iomanip>
 #include <string>
@@ -687,6 +688,9 @@ void process(int argc, char* argv[])
 
 int main(int argc, char* argv[])
 {
+#if HAVE_NAME_ICONV
+	setlocale(LC_CTYPE, "");
+#endif
 	try {
 		process(argc, argv);
 	} catch (error& e) {

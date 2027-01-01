@@ -20,6 +20,16 @@
 
 #include "portable.h"
 
+#if defined(__WIN32__)
+#include <windows.h>
+#include <vector>
+#elif HAVE_NAME_ICONV
+#include <iconv.h>
+#include <langinfo.h>
+#include <locale.h>
+#include <strings.h>
+#endif
+
 #include "zip.h"
 #include "siglock.h"
 #include "file.h"
@@ -343,7 +353,6 @@ void zip_entry::set(method_t method, const string& Aname, const unsigned char* c
 	info.version_needed_to_extract = 20; // version 2.0
 	info.os_needed_to_extract = 0;
 	info.version_made_by = 20; // version 2.0
-	info.host_os = 0;
 	info.general_purpose_bit_flag = 0; // default
 	info.last_mod_file_date = date;
 	info.last_mod_file_time = time;
@@ -431,6 +440,10 @@ void zip_entry::set(method_t method, const string& Aname, const unsigned char* c
 
 	name_set(Aname);
 
+	// Info-ZIP recodes DOS names from the OEM code page even with EFS.
+	// NTFS uses compatible file attributes without this conversion.
+	info.host_os = (info.general_purpose_bit_flag & ZIP_GEN_FLAGS_EFS) ? 10 : 0;
+
 	data_free(local_extra_field);
 	info.local_extra_field_length = 0;
 	local_extra_field = 0;
@@ -444,19 +457,92 @@ void zip_entry::set(method_t method, const string& Aname, const unsigned char* c
 	file_comment = 0;
 }
 
+// Convert only at the filesystem boundary. Loading and saving an existing
+// entry uses its original name and flags, regardless of the current locale.
+static bool convert_name(string& name, bool to_utf8)
+{
+#if defined(__WIN32__)
+	if (GetACP() == CP_UTF8)
+		return true;
+
+	UINT from = to_utf8 ? CP_ACP : CP_UTF8;
+	UINT to = to_utf8 ? CP_UTF8 : CP_ACP;
+	vector<wchar_t> wide(name.size());
+	int n = MultiByteToWideChar(from, MB_ERR_INVALID_CHARS, name.data(), name.size(), &wide[0], wide.size());
+	if (!n)
+		return false;
+
+	BOOL substituted = FALSE;
+	string out(n * 4, '\0');
+	int size = WideCharToMultiByte(to, to_utf8 ? 0 : WC_NO_BEST_FIT_CHARS, &wide[0], n,
+			&out[0], out.size(), 0, to_utf8 ? 0 : &substituted);
+	if (!size || substituted)
+		return false;
+	out.resize(size);
+	name.swap(out);
+#elif HAVE_NAME_ICONV
+	const char* locale = setlocale(LC_CTYPE, 0);
+	const char* encoding = nl_langinfo(CODESET);
+	if (!strcmp(locale, "C") || !strcmp(locale, "POSIX") || !strcasecmp(encoding, "UTF-8"))
+		return true;
+
+	string out(name.size() * 4, '\0');
+	iconv_t cd = to_utf8 ? iconv_open("UTF-8", encoding) : iconv_open(encoding, "UTF-8");
+	if (cd == (iconv_t)-1)
+		return false;
+	char* src = &name[0];
+	char* dst = &out[0];
+	size_t left = name.size();
+	size_t space = out.size();
+	bool ok = iconv(cd, &src, &left, &dst, &space) == 0 && !left
+		&& iconv(cd, 0, 0, &dst, &space) == 0;
+	iconv_close(cd);
+	if (!ok)
+		return false;
+	out.resize(out.size() - space);
+	name.swap(out);
+#else
+	(void)name;
+	(void)to_utf8;
+#endif
+	return true;
+}
+
 void zip_entry::name_set(const string& Aname)
 {
+	string name = Aname;
+	bool utf8 = false;
+	if (name.size() > 0xFFFF)
+		throw error_unsupported() << "ZIP file name too long";
+	for (size_t i = 0; i < name.size(); ++i) {
+		if ((unsigned char)name[i] >= 0x80) {
+			// Preserve raw filesystem bytes if the encoding is unknown.
+			utf8 = convert_name(name, true) && file_is_utf8(name);
+			if (!utf8)
+				name = Aname;
+			break;
+		}
+	}
+	if (name.size() > 0xFFFF)
+		throw error_unsupported() << "ZIP file name too long";
+
 	// allocate before freeing, because the allocation can fail
-	unsigned char* new_name = data_alloc(Aname.length());
+	unsigned char* new_name = data_alloc(name.length());
 	data_free(file_name);
 	file_name = new_name;
-	info.filename_length = Aname.length();
-	memcpy(file_name, Aname.c_str(), info.filename_length);
+	info.filename_length = name.length();
+	memcpy(file_name, name.data(), info.filename_length);
+	info.general_purpose_bit_flag &= ~ZIP_GEN_FLAGS_EFS;
+	if (utf8)
+		info.general_purpose_bit_flag |= ZIP_GEN_FLAGS_EFS;
 }
 
 string zip_entry::name_get() const
 {
-	return string(file_name, file_name + info.filename_length);
+	string name(file_name, file_name + info.filename_length);
+	if ((info.general_purpose_bit_flag & ZIP_GEN_FLAGS_EFS) && !name.empty() && !convert_name(name, false))
+		throw error_unsupported() << "ZIP file name cannot be represented in the local encoding";
+	return name;
 }
 
 /** Check central directory entry. */
