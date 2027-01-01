@@ -184,7 +184,8 @@ Archive:  /mnt/bag/home/am/data/src/advscan/prova.zip
 				cout << " ";
 
 				if (i->uncompressed_size_get()) {
-					unsigned perc = (i->uncompressed_size_get() - i->compressed_size_get()) * 100LL / i->uncompressed_size_get();
+					// negative if the compressed data is bigger
+					long long perc = ((long long)i->uncompressed_size_get() - i->compressed_size_get()) * 100 / i->uncompressed_size_get();
 					cout << setw(3) << perc;
 				} else {
 					cout << "  0";
@@ -232,7 +233,7 @@ Archive:  /mnt/bag/home/am/data/src/advscan/prova.zip
 			cout << " ";
 
 			if (uncompressed_size) {
-				unsigned perc = (uncompressed_size - compressed_size) * 100LL / uncompressed_size;
+				long long perc = ((long long)uncompressed_size - (long long)compressed_size) * 100 / (long long)uncompressed_size;
 				cout << setw(3) << perc;
 			} else {
 				cout << "  0";
