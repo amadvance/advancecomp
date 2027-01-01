@@ -320,10 +320,7 @@ static void long_matches(struct passes* p, size_t from, unsigned size)
 			tries = 32;
 		}
 		for (unsigned d = first; tries && d <= back; --tries) {
-			unsigned equal = 0;
-			const uint8_t* match = data + i - d;
-			while (equal < most && data[i + equal] == match[equal])
-				++equal;
+			unsigned equal = match_length(data + i, data + i - d, most);
 			if (equal + !fresh > len) {
 				distance = d;
 				len = equal;

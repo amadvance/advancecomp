@@ -151,31 +151,6 @@ static void improve(struct best* b, unsigned block, unsigned tries)
 		b->prices[SYMBOLS + i][way] = b->prices[LENGTHS + b->enc.slot[i]][way];
 }
 
-/* Compare whole words without requiring aligned input. Only count
- * zero bits when the XOR is nonzero and the byte order is known. */
-static inline unsigned match_length(const uint8_t* p, const uint8_t* q, unsigned most)
-{
-	unsigned len = 0;
-	while (len + 8 <= most) {
-		uint64_t a, b;
-		memcpy(&a, p + len, sizeof(a));
-		memcpy(&b, q + len, sizeof(b));
-		if (a != b) {
-#if defined(__GNUC__) && defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
-			return len + __builtin_ctzll(a ^ b) / 8;
-#elif defined(__GNUC__) && defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
-			return len + __builtin_clzll(a ^ b) / 8;
-#else
-			break;
-#endif
-		}
-		len += 8;
-	}
-	while (len < most && p[len] == q[len])
-		++len;
-	return len;
-}
-
 /* best/trees.rs. Split the tree for a three-byte hash around the new
  * root. Keep the longest useful match for each distance symbol. */
 static unsigned search_position(struct best* b, const uint8_t* input, size_t at,
