@@ -834,6 +834,7 @@ void add_all(int argc, char* argv[], unsigned frequency)
 	unsigned counter;
 	unsigned filec;
 	adv_fz* f_out;
+	string path;
 	string path_dst;
 	scroll_info_ptr info;
 	adv_mng_write* mng_write;
@@ -868,11 +869,9 @@ void add_all(int argc, char* argv[], unsigned frequency)
 		expand = false;
 	}
 
-	path_dst = argv[0];
-	f_out = fzopen(path_dst.c_str(), "wb");
-	if (!f_out) {
-		throw error() << "Failed open for writing " << path_dst;
-	}
+	// keep the old file until the new one is complete
+	path = file_follow(argv[0]);
+	f_out = png_temp(path, path_dst);
 
 	mng_write = mng_write_init(opt_type, opt_level, reduce, expand);
 	if (!mng_write) {
@@ -929,6 +928,11 @@ void add_all(int argc, char* argv[], unsigned frequency)
 	if (opt_verbose) {
 		clear_line();
 	}
+
+	// prevent external signal
+	sig_auto_lock sal;
+
+	file_replace(path_dst, path);
 }
 
 void remng_single(const string& file, unsigned long long& total_0, unsigned long long& total_1)

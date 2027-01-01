@@ -521,6 +521,9 @@ FILE* file_temp(const string& path, string& path_temp)
 #if USE_FILE_MODE
 	struct stat st;
 	if (stat(path.c_str(), &st) == 0) {
+		// never replace a device or a pipe
+		if (!S_ISREG(st.st_mode))
+			throw error() << "Not a regular file " << path;
 		mode = 0600;
 	} else {
 		if (errno != ENOENT)
