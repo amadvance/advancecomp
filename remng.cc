@@ -179,6 +179,64 @@ adv_scroll_info* analyze_mng(const string& path)
 	return info;
 }
 
+/* Use the same decoded pixels for scroll detection, color reduction and
+ * encoding. The MNG reader and writer support indexed, RGB and RGBA frames. */
+class png_frame {
+	data_ptr data;
+
+	void expand_gray(const unsigned char* rns, unsigned rns_size)
+	{
+		unsigned transparent = rns_size == 2 ? be_uint16_read(rns) : 256;
+		unsigned channels = pixel == 2 || transparent < 256 ? 4 : 3;
+		unsigned line;
+		data_ptr rgb(data_alloc(png_image_size(width, height, channels, 0, line)));
+
+		for (unsigned y = 0; y < height; ++y) {
+			const unsigned char* src = pixels + y * scanline;
+			unsigned char* dst = rgb + y * line;
+			for (unsigned x = 0; x < width; ++x) {
+				dst[0] = dst[1] = dst[2] = src[0];
+				if (channels == 4)
+					dst[3] = pixel == 2 ? src[1] : (src[0] == transparent ? 0 : 255);
+				src += pixel;
+				dst += channels;
+			}
+		}
+
+		data = rgb;
+		pixels = data;
+		pixel = channels;
+		scanline = line;
+	}
+
+public:
+	unsigned width, height, pixel, scanline;
+	unsigned char* pixels;
+	data_ptr palette;
+	unsigned pal_size;
+
+	explicit png_frame(const string& path)
+	{
+		adv_fz* f = fzopen(path.c_str(), "rb");
+		if (!f)
+			throw error() << "Failed open for reading " << path;
+
+		unsigned char* raw, * pal, * rns;
+		unsigned size, rns_size;
+		int result = adv_png_read_rns(&width, &height, &pixel, &raw, &size,
+				&pixels, &scanline, &pal, &pal_size, &rns, &rns_size, f);
+		fzclose(f);
+		if (result != 0)
+			throw_png_error();
+
+		data = raw;
+		palette = pal;
+		data_ptr transparency(rns);
+		if ((pixel == 1 && !pal_size) || pixel == 2)
+			expand_gray(rns, rns_size);
+	}
+};
+
 adv_scroll_info* analyze_png(int argc, char* argv[])
 {
 	unsigned counter;
@@ -192,57 +250,20 @@ adv_scroll_info* analyze_png(int argc, char* argv[])
 
 	try {
 		for (int i = 0; i < argc; ++i) {
-			adv_fz* f_in;
-			string path_src = argv[i];
-			f_in = fzopen(path_src.c_str(), "rb");
+			png_frame frame(argv[i]);
+			scroll_analyze(scroll, frame.width, frame.height, frame.pixel, frame.pixels, frame.scanline);
 
-			if (!f_in) {
-				throw error() << "Failed open for reading " << path_src;
-			}
+			++counter;
+			if (opt_verbose) {
+				int x, y;
+				scroll_last_get(scroll, &x, &y);
+				if (dx < abs(x))
+					dx = abs(x);
+				if (dy < abs(y))
+					dy = abs(y);
 
-			try {
-				unsigned char* dat_ptr_ext;
-				unsigned dat_size;
-				unsigned pix_pixel;
-				unsigned pix_width;
-				unsigned pix_height;
-				unsigned char* pal_ptr_ext;
-				unsigned pal_size;
-				unsigned char* pix_ptr;
-				unsigned pix_scanline;
-
-				if (adv_png_read(
-						&pix_width, &pix_height, &pix_pixel,
-						&dat_ptr_ext, &dat_size,
-						&pix_ptr, &pix_scanline,
-						&pal_ptr_ext, &pal_size,
-						f_in
-					) != 0) {
-					throw_png_error();
-				}
-
-				data_ptr dat_ptr(dat_ptr_ext);
-				data_ptr pal_ptr(pal_ptr_ext);
-
-				scroll_analyze(scroll, pix_width, pix_height, pix_pixel, pix_ptr, pix_scanline);
-
-				++counter;
-				if (opt_verbose) {
-					int x, y;
-					scroll_last_get(scroll, &x, &y);
-					if (dx < abs(x))
-						dx = abs(x);
-					if (dy < abs(y))
-						dy = abs(y);
-
-					cout << "Scroll frame " << counter << ", range " << dx << "x" << dy << "   \r";
-					cout.flush();
-				}
-
-				fzclose(f_in);
-			} catch (...) {
-				fzclose(f_in);
-				throw;
+				cout << "Scroll frame " << counter << ", range " << dx << "x" << dy << "   \r";
+				cout.flush();
 			}
 		}
 	} catch (...) {
@@ -270,8 +291,8 @@ bool is_reducible_image(unsigned img_width, unsigned img_height, unsigned img_pi
 	unsigned col_count;
 	unsigned i, j, k;
 
-	// if an alpha channel is present th eimage cannot be palettized
-	if (img_pixel != 3 && !opt_noalpha)
+	// Only RGB or RGBA with its alpha explicitly discarded can be reduced.
+	if (img_pixel != 3 && !(img_pixel == 4 && opt_noalpha))
 		return false;
 
 	col_count = 0;
@@ -373,54 +394,12 @@ bool is_reducible_mng(const string& path)
 
 bool is_reducible_png(int argc, char* argv[])
 {
-	bool reducible;
-
-	reducible = true;
-
-	for (int i = 1; i < argc && reducible; ++i) {
-		adv_fz* f_in;
-		string path_src = argv[i];
-		f_in = fzopen(path_src.c_str(), "rb");
-
-		if (!f_in) {
-			throw error() << "Failed open for reading " << path_src;
-		}
-
-		try {
-			unsigned char* dat_ptr_ext;
-			unsigned dat_size;
-			unsigned pix_pixel;
-			unsigned pix_width;
-			unsigned pix_height;
-			unsigned char* pal_ptr_ext;
-			unsigned pal_size;
-			unsigned char* pix_ptr;
-			unsigned pix_scanline;
-
-			if (adv_png_read(
-					&pix_width, &pix_height, &pix_pixel,
-					&dat_ptr_ext, &dat_size,
-					&pix_ptr, &pix_scanline,
-					&pal_ptr_ext, &pal_size,
-					f_in
-				) != 0) {
-				throw_png_error();
-			}
-
-			data_ptr dat_ptr(dat_ptr_ext);
-			data_ptr pal_ptr(pal_ptr_ext);
-
-			if (!is_reducible_image(pix_width, pix_height, pix_pixel, pix_ptr, pix_scanline))
-				reducible = false;
-
-			fzclose(f_in);
-		} catch (...) {
-			fzclose(f_in);
-			throw;
-		}
+	for (int i = 0; i < argc; ++i) {
+		png_frame frame(argv[i]);
+		if (!is_reducible_image(frame.width, frame.height, frame.pixel, frame.pixels, frame.scanline))
+			return false;
 	}
-
-	return reducible;
+	return true;
 }
 
 void convert_header(adv_mng_write* mng, adv_fz* f, unsigned* fc, unsigned frame_width, unsigned frame_height, unsigned frame_frequency, adv_scroll_info* info, bool alpha)
@@ -872,67 +851,25 @@ void add_all(int argc, char* argv[], unsigned frequency)
 
 	try {
 		for (int i = 1; i < argc; ++i) {
-			adv_fz* f_in;
-			string path_src = argv[i];
-			f_in = fzopen(path_src.c_str(), "rb");
-			if (!f_in) {
-				throw error() << "Failed open for reading " << path_src;
-			}
+			png_frame frame(argv[i]);
+			if (!mng_write_has_header(mng_write))
+				convert_header(mng_write, f_out, &filec, frame.width, frame.height, frequency, info, frame.pixel == 4 && !opt_noalpha);
 
-			try {
-				unsigned char* dat_ptr_ext;
-				unsigned dat_size;
-				unsigned pix_pixel;
-				unsigned pix_width;
-				unsigned pix_height;
-				unsigned char* pal_ptr_ext;
-				unsigned pal_size;
-				unsigned char* pix_ptr;
-				unsigned pix_scanline;
+			if (opt_type != mng_vlc)
+				mng_write_frame(mng_write, f_out, &filec, 1);
 
-				if (adv_png_read(
-						&pix_width, &pix_height, &pix_pixel,
-						&dat_ptr_ext, &dat_size,
-						&pix_ptr, &pix_scanline,
-						&pal_ptr_ext, &pal_size,
-						f_in
-					) != 0) {
-					throw_png_error();
-				}
+			if (info && counter >= info->mac)
+				throw error() << "Internal error";
+			convert_image(mng_write, f_out, &filec, frame.width, frame.height, frame.pixel,
+				frame.pixels, frame.scanline, frame.palette, frame.pal_size, info ? &info->map[counter] : 0);
 
-				data_ptr dat_ptr(dat_ptr_ext);
-				data_ptr pal_ptr(pal_ptr_ext);
-
-				if (!mng_write_has_header(mng_write)) {
-					convert_header(mng_write, f_out, &filec, pix_width, pix_height, frequency, info, pix_pixel == 4 && !opt_noalpha);
-				}
-
-				if (opt_type != mng_vlc)
-					mng_write_frame(mng_write, f_out, &filec, 1);
-
-				if (info) {
-					if (counter >= info->mac) {
-						throw error() << "Internal error";
-					}
-					convert_image(mng_write, f_out, &filec, pix_width, pix_height, pix_pixel, pix_ptr, pix_scanline, pal_ptr, pal_size, &info->map[counter]);
-				} else {
-					convert_image(mng_write, f_out, &filec, pix_width, pix_height, pix_pixel, pix_ptr, pix_scanline, pal_ptr, pal_size, 0);
-				}
-
-				fzclose(f_in);
-
-				++counter;
-				if (opt_verbose) {
-					cout << "Compressing ";
-					if (reduce) cout << "and reducing ";
-					if (expand) cout << "and expanding ";
-					cout << "frame " << counter << ", size " << filec << "    \r";
-					cout.flush();
-				}
-
-			} catch (...) {
-				fzclose(f_in);
-				throw;
+			++counter;
+			if (opt_verbose) {
+				cout << "Compressing ";
+				if (reduce) cout << "and reducing ";
+				if (expand) cout << "and expanding ";
+				cout << "frame " << counter << ", size " << filec << "    \r";
+				cout.flush();
 			}
 		}
 

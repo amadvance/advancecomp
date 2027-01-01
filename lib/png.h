@@ -89,6 +89,12 @@ adv_error adv_png_write_idat(
 	adv_fz* f, unsigned* count
 );
 
+adv_error adv_png_write_header(
+	unsigned pix_width, unsigned pix_height, unsigned pix_pixel,
+	const unsigned char* pal_ptr, unsigned pal_size,
+	const unsigned char* rns_ptr, unsigned rns_size,
+	adv_fz* f, unsigned* count);
+
 adv_error adv_png_write_raw(
 	unsigned pix_width, unsigned pix_height, unsigned pix_pixel,
 	const unsigned char* pix_ptr, int pix_pixel_pitch, int pix_scanline_pitch,

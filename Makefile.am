@@ -114,6 +114,9 @@ EXTRA_DIST = \
 	test/archive.zip \
 	test/italy.png \
 	test/mappy.mng \
+	test/gray8.png \
+	test/gray2.png \
+	test/grayalpha.png \
 	test/basn2c08.png \
 	test/basn3p01.png \
 	test/basn3p02.png \
@@ -166,6 +169,7 @@ man_MANS = doc/advdef.1 doc/advzip.1 doc/advpng.1 doc/advmng.1
 
 clean-local:
 	rm -f check.lst check.zip archive.zip mappy.mng italy.png
+	rm -f gray8.png gray2.png grayalpha.png gray.mng gray-00000000.png gray-00000001.png
 	rm -f basn2c08.png basn3p01.png basn3p02.png basn3p04.png basn3p08.png basn6a08.png basn6a04.png
 	rm -f advdef.exe advzip.exe advpng.exe advmng.exe
 	rm -f mappy*.png
@@ -254,6 +258,13 @@ check-local: ./advzip$(EXEEXT) test/test.lst
 	@chmod u+w basn2c08.png basn3p01.png basn3p02.png basn3p04.png basn3p08.png basn6a08.png basn6a04.png
 	$(TESTENV) ./advpng$(EXEEXT) -f -z basn2c08.png basn3p01.png basn3p02.png basn3p04.png basn3p08.png basn6a08.png basn6a04.png
 	$(TESTENV) ./advpng$(EXEEXT) -L basn2c08.png basn3p01.png basn3p02.png basn3p04.png basn3p08.png basn6a08.png basn6a04.png >> check.lst
+	@cp $(srcdir)/test/gray8.png $(srcdir)/test/gray2.png $(srcdir)/test/grayalpha.png .
+	@chmod u+w gray8.png gray2.png grayalpha.png
+	$(TESTENV) ./advpng$(EXEEXT) -f -z gray8.png gray2.png grayalpha.png
+	$(TESTENV) ./advpng$(EXEEXT) -L gray8.png gray2.png grayalpha.png >> check.lst
+	$(TESTENV) ./advmng$(EXEEXT) -a 24 gray.mng gray2.png grayalpha.png
+	$(TESTENV) ./advmng$(EXEEXT) -x gray.mng
+	$(TESTENV) ./advpng$(EXEEXT) -L gray-00000000.png gray-00000001.png >> check.lst
 	cat check.lst | $(DTOU) | cmp - $(srcdir)/test/test.lst
 	@echo Success!
 

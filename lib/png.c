@@ -282,285 +282,64 @@ void adv_png_expand_1(unsigned width, unsigned height, unsigned char* ptr)
 	}
 }
 
-/**
- * Unfilter a 8 bit image.
- * \param width With of the image.
- * \param height Height of the image.
- * \param p Data pointer. It must point at the first filter type byte.
- * \param line Scanline size of row.
- * \return 0 on success, or -1 if a filter type is invalid.
- */
+/* Width is in bytes. Packed samples use a one-byte filter stride
+ * and grayscale with alpha uses two bytes per pixel. */
+static inline adv_error png_unfilter(unsigned width, unsigned height, unsigned char* p, unsigned line, unsigned pixel)
+{
+	unsigned i, j;
+	for (i = 0; i < height; ++i) {
+		unsigned char f = *p++;
+		const unsigned char* up = i ? p - line : 0;
+
+		if (f == 1) { /* sub */
+			for (j = pixel; j < width; ++j)
+				p[j] += p[j - pixel];
+		} else if (f == 2) { /* up */
+			if (up)
+				for (j = 0; j < width; ++j)
+					p[j] += up[j];
+		} else if (f == 3) { /* average */
+			for (j = 0; j < width; ++j) {
+				unsigned a = j < pixel ? 0 : p[j - pixel];
+				unsigned b = up ? up[j] : 0;
+				p[j] += (a + b) >> 1;
+			}
+		} else if (f == 4) { /* paeth */
+			for (j = 0; j < width; ++j) {
+				int a = j < pixel ? 0 : p[j - pixel];
+				int b = up ? up[j] : 0;
+				int c = up && j >= pixel ? up[j - pixel] : 0;
+				int v = a + b - c;
+				int da = abs(v - a), db = abs(v - b), dc = abs(v - c);
+				if (da <= db && da <= dc)
+					p[j] += a;
+				else if (db <= dc)
+					p[j] += b;
+				else
+					p[j] += c;
+			}
+		} else if (f != 0) {
+			return -1;
+		}
+
+		p += line - 1;
+	}
+	return 0;
+}
+
 adv_error adv_png_unfilter_8(unsigned width, unsigned height, unsigned char* p, unsigned line)
 {
-	unsigned i, j;
-
-	for (i = 0; i < height; ++i) {
-		unsigned char f = *p++;
-
-		if (f == 0) { /* none */
-			p += width;
-		} else if (f == 1) { /* sub */
-			++p;
-			for (j = 1; j < width; ++j) {
-				p[0] += p[-1];
-				++p;
-			}
-		} else if (f == 2) { /* up */
-			if (i) {
-				unsigned char* u = p - line;
-				for (j = 0; j < width; ++j) {
-					*p += *u;
-					++p;
-					++u;
-				}
-			} else {
-				p += width;
-			}
-		} else if (f == 3) { /* average */
-			if (i) {
-				unsigned char* u = p - line;
-				p[0] += u[0] / 2;
-				++p;
-				++u;
-				for (j = 1; j < width; ++j) {
-					unsigned a = (unsigned)u[0] + (unsigned)p[-1];
-					p[0] += a >> 1;
-					++p;
-					++u;
-				}
-			} else {
-				++p;
-				for (j = 1; j < width; ++j) {
-					p[0] += p[-1] / 2;
-					++p;
-				}
-			}
-		} else if (f == 4) { /* paeth */
-			unsigned char* u = p - line;
-			for (j = 0; j < width; ++j) {
-				unsigned a, b, c;
-				int v;
-				int da, db, dc;
-				a = j < 1 ? 0 : p[-1];
-				b = i < 1 ? 0 : u[0];
-				c = (j < 1 || i < 1) ? 0 : u[-1];
-				v = a + b - c;
-				da = v - a;
-				if (da < 0)
-					da = -da;
-				db = v - b;
-				if (db < 0)
-					db = -db;
-				dc = v - c;
-				if (dc < 0)
-					dc = -dc;
-				if (da <= db && da <= dc)
-					p[0] += a;
-				else if (db <= dc)
-					p[0] += b;
-				else
-					p[0] += c;
-				++p;
-				++u;
-			}
-		} else { /* invalid */
-			/* don't continue, as the row alignment would be lost, and "up" would point before the image */
-			return -1;
-		}
-
-		p += line - width - 1;
-	}
-
-	return 0;
+	return png_unfilter(width, height, p, line, 1);
 }
 
-/**
- * Unfilter a 24 bit image.
- * \param width With of the image.
- * \param height Height of the image.
- * \param p Data pointer. It must point at the first filter type byte.
- * \param line Scanline size of row.
- * \return 0 on success, or -1 if a filter type is invalid.
- */
 adv_error adv_png_unfilter_24(unsigned width, unsigned height, unsigned char* p, unsigned line)
 {
-	unsigned i, j;
-
-	for (i = 0; i < height; ++i) {
-		unsigned char f = *p++;
-
-		if (f == 0) { /* none */
-			p += width;
-		} else if (f == 1) { /* sub */
-			p += 3;
-			for (j = 3; j < width; ++j) {
-				p[0] += p[-3];
-				++p;
-			}
-		} else if (f == 2) { /* up */
-			if (i) {
-				unsigned char* u = p - line;
-				for (j = 0; j < width; ++j) {
-					*p += *u;
-					++p;
-					++u;
-				}
-			} else {
-				p += width;
-			}
-		} else if (f == 3) { /* average */
-			if (i) {
-				unsigned char* u = p - line;
-				p[0] += u[0] / 2;
-				p[1] += u[1] / 2;
-				p[2] += u[2] / 2;
-				p += 3;
-				u += 3;
-				for (j = 3; j < width; ++j) {
-					unsigned a = (unsigned)u[0] + (unsigned)p[-3];
-					p[0] += a >> 1;
-					++p;
-					++u;
-				}
-			} else {
-				p += 3;
-				for (j = 3; j < width; ++j) {
-					p[0] += p[-3] / 2;
-					++p;
-				}
-			}
-		} else if (f == 4) { /* paeth */
-			unsigned char* u = p - line;
-			for (j = 0; j < width; ++j) {
-				unsigned a, b, c;
-				int v;
-				int da, db, dc;
-				a = j < 3 ? 0 : p[-3];
-				b = i < 1 ? 0 : u[0];
-				c = (j < 3 || i < 1) ? 0 : u[-3];
-				v = a + b - c;
-				da = v - a;
-				if (da < 0)
-					da = -da;
-				db = v - b;
-				if (db < 0)
-					db = -db;
-				dc = v - c;
-				if (dc < 0)
-					dc = -dc;
-				if (da <= db && da <= dc)
-					p[0] += a;
-				else if (db <= dc)
-					p[0] += b;
-				else
-					p[0] += c;
-				++p;
-				++u;
-			}
-		} else { /* invalid */
-			/* don't continue, as the row alignment would be lost, and "up" would point before the image */
-			return -1;
-		}
-
-		p += line - width - 1;
-	}
-
-	return 0;
+	return png_unfilter(width, height, p, line, 3);
 }
 
-/**
- * Unfilter a 32 bit image.
- * \param width With of the image.
- * \param height Height of the image.
- * \param p Data pointer. It must point at the first filter type byte.
- * \param line Scanline size of row.
- * \return 0 on success, or -1 if a filter type is invalid.
- */
 adv_error adv_png_unfilter_32(unsigned width, unsigned height, unsigned char* p, unsigned line)
 {
-	unsigned i, j;
-
-	for (i = 0; i < height; ++i) {
-		unsigned char f = *p++;
-
-		if (f == 0) { /* none */
-			p += width;
-		} else if (f == 1) { /* sub */
-			p += 4;
-			for (j = 4; j < width; ++j) {
-				p[0] += p[-4];
-				++p;
-			}
-		} else if (f == 2) { /* up */
-			if (i) {
-				unsigned char* u = p - line;
-				for (j = 0; j < width; ++j) {
-					*p += *u;
-					++p;
-					++u;
-				}
-			} else {
-				p += width;
-			}
-		} else if (f == 3) { /* average */
-			if (i) {
-				unsigned char* u = p - line;
-				p[0] += u[0] / 2;
-				p[1] += u[1] / 2;
-				p[2] += u[2] / 2;
-				p[3] += u[3] / 2;
-				p += 4;
-				u += 4;
-				for (j = 4; j < width; ++j) {
-					unsigned a = (unsigned)u[0] + (unsigned)p[-4];
-					p[0] += a >> 1;
-					++p;
-					++u;
-				}
-			} else {
-				p += 4;
-				for (j = 4; j < width; ++j) {
-					p[0] += p[-4] / 2;
-					++p;
-				}
-			}
-		} else if (f == 4) { /* paeth */
-			unsigned char* u = p - line;
-			for (j = 0; j < width; ++j) {
-				unsigned a, b, c;
-				int v;
-				int da, db, dc;
-				a = j < 4 ? 0 : p[-4];
-				b = i < 1 ? 0 : u[0];
-				c = (j < 4 || i < 1) ? 0 : u[-4];
-				v = a + b - c;
-				da = v - a;
-				if (da < 0)
-					da = -da;
-				db = v - b;
-				if (db < 0)
-					db = -db;
-				dc = v - c;
-				if (dc < 0)
-					dc = -dc;
-				if (da <= db && da <= dc)
-					p[0] += a;
-				else if (db <= dc)
-					p[0] += b;
-				else
-					p[0] += c;
-				++p;
-				++u;
-			}
-		} else { /* invalid */
-			/* don't continue, as the row alignment would be lost, and "up" would point before the image */
-			return -1;
-		}
-
-		p += line - width - 1;
-	}
-
-	return 0;
+	return png_unfilter(width, height, p, line, 4);
 }
 
 /**
@@ -811,6 +590,10 @@ adv_error adv_png_read_ihdr(
 	}
 	*dat_size = height * scanline;
 	*dat_ptr = malloc(*dat_size);
+	if (!*dat_ptr) {
+		error_set("Low memory");
+		goto err_ptr;
+	}
 	*pix_scanline = scanline;
 	*pix_ptr = *dat_ptr + 1;
 
@@ -852,18 +635,7 @@ adv_error adv_png_read_ihdr(
 			goto err_ptr;
 		}
 
-		if (pixel == 1)
-			r = adv_png_unfilter_8(width * pixel, height, *dat_ptr, width_align * pixel + 1);
-		else if (pixel == 3)
-			r = adv_png_unfilter_24(width * pixel, height, *dat_ptr, width_align * pixel + 1);
-		else if (pixel == 4)
-			r = adv_png_unfilter_32(width * pixel, height, *dat_ptr, width_align * pixel + 1);
-		else {
-			error_set("Unsupported format");
-			goto err_ptr;
-		}
-
-		if (r != 0) {
+		if (png_unfilter(width * pixel, height, *dat_ptr, scanline, pixel) != 0) {
 			error_set("Invalid filter type");
 			goto err_ptr;
 		}
@@ -903,6 +675,20 @@ adv_error adv_png_read_ihdr(
 		}
 
 		adv_png_expand_1(width_align, height, *dat_ptr);
+	}
+
+	/* Unpacking preserves palette indices. Grayscale samples and their
+	 * transparent value must instead span the full eight-bit range. */
+	if (depth < 8 && !has_palette) {
+		unsigned scale = 255 / ((1U << depth) - 1);
+		unsigned y, x;
+		for (y = 0; y < height; ++y) {
+			unsigned char* row = *pix_ptr + y * scanline;
+			for (x = 0; x < width; ++x)
+				row[x] *= scale;
+		}
+		if (*rns_size == 2)
+			be_uint16_write(*rns_ptr, be_uint16_read(*rns_ptr) * scale);
 	}
 
 	if (adv_png_read_iend(f, type) != 0) {
@@ -1171,6 +957,36 @@ err:
 	return -1;
 }
 
+/* Write the common header for eight-bit samples with either compressor. */
+adv_error adv_png_write_header(
+	unsigned pix_width, unsigned pix_height, unsigned pix_pixel,
+	const unsigned char* pal_ptr, unsigned pal_size,
+	const unsigned char* rns_ptr, unsigned rns_size,
+	adv_fz* f, unsigned* count)
+{
+	unsigned color;
+	if (pix_pixel == 1)
+		color = pal_size ? 3 : 0;
+	else if (pix_pixel == 2 && !pal_size)
+		color = 4;
+	else if (pix_pixel == 3 && !pal_size)
+		color = 2;
+	else if (pix_pixel == 4 && !pal_size)
+		color = 6;
+	else {
+		error_unsupported_set("Unsupported bit depth/color");
+		return -1;
+	}
+
+	if (adv_png_write_ihdr(pix_width, pix_height, 8, color, f, count) != 0)
+		return -1;
+	if (pal_size && adv_png_write_chunk(f, ADV_PNG_CN_PLTE, pal_ptr, pal_size, count) != 0)
+		return -1;
+	if (rns_size && adv_png_write_chunk(f, ADV_PNG_CN_tRNS, rns_ptr, rns_size, count) != 0)
+		return -1;
+	return 0;
+}
+
 /**
  * Save a partial PNG image.
  * \param pix_width Image width.
@@ -1194,41 +1010,8 @@ adv_error adv_png_write_raw(
 	adv_bool fast,
 	adv_fz* f, unsigned* count)
 {
-	unsigned color;
-	unsigned depth;
-
-	if (pix_pixel == 1 && pal_size != 0) {
-		color = 3;
-		depth = 8;
-	} else if (pix_pixel == 1 && pal_size == 0) {
-		color = 1;
-		depth = 8;
-	} else if (pix_pixel == 3 && pal_size == 0) {
-		color = 2;
-		depth = 8;
-	} else if (pix_pixel == 4 && pal_size == 0) {
-		color = 6;
-		depth = 8;
-	} else {
-		error_unsupported_set("Unsupported bit depth/color");
+	if (adv_png_write_header(pix_width, pix_height, pix_pixel, pal_ptr, pal_size, rns_ptr, rns_size, f, count) != 0)
 		goto err;
-	}
-
-	if (adv_png_write_ihdr(pix_width, pix_height, depth, color, f, count) != 0) {
-		goto err;
-	}
-
-	if (pal_size) {
-		if (adv_png_write_chunk(f, ADV_PNG_CN_PLTE, pal_ptr, pal_size, count) != 0) {
-			goto err;
-		}
-	}
-
-	if (rns_size) {
-		if (adv_png_write_chunk(f, ADV_PNG_CN_tRNS, rns_ptr, rns_size, count) != 0) {
-			goto err;
-		}
-	}
 
 	if (adv_png_write_idat(pix_width, pix_height, pix_pixel, pix_ptr, pix_pixel_pitch, pix_scanline_pitch, fast, f, count) != 0) {
 		goto err;
