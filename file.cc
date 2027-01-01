@@ -575,8 +575,8 @@ FILE* file_temp(const string& path, string& path_temp)
  */
 void file_replace(const string& path_temp, const string& path)
 {
-	if (access(path.c_str(), F_OK) == 0) {
 #if defined(__WIN32__)
+	if (access(path.c_str(), F_OK) == 0) {
 		// keeps the access control list and the attributes of the old file
 		if (ReplaceFileA(path.c_str(), path_temp.c_str(), 0, 0, 0, 0))
 			return;
@@ -586,17 +586,22 @@ void file_replace(const string& path_temp, const string& path)
 			remove(path_temp.c_str());
 			throw error() << "Failed replace of " << path;
 		}
-#else
-		// delete the old file
+	}
+#elif defined(__MSDOS__)
+	if (access(path.c_str(), F_OK) == 0) {
+		// delete the old file, because rename() may not replace it
 		if (remove(path.c_str()) != 0) {
 			remove(path_temp.c_str());
 			throw error() << "Failed delete of " << path;
 		}
-#endif
 	}
+#endif
 
-	// rename the new version with the correct name
+	// rename the new version with the correct name, replacing the old one in a single operation if it still exists
 	if (rename(path_temp.c_str(), path.c_str()) != 0) {
+#if !defined(__WIN32__) && !defined(__MSDOS__)
+		remove(path_temp.c_str());
+#endif
 		throw error() << "Failed rename of " << path_temp << " to " << path;
 	}
 }
