@@ -649,6 +649,14 @@ void zmash_write_block(struct encoder* b, const uint8_t* input, size_t size,
 	uint16_t codes[SYMBOLS];
 	words(lens, OFFSETS, codes);
 	words(lens + OFFSETS, 32, codes + OFFSETS);
+	/* Store the code and extra bits together, with their total width
+	 * in the low byte. The longest entry uses 14 + 5 bits. */
+	uint32_t lengths[256];
+	for (unsigned i = 0; i < 256; ++i) {
+		unsigned s = LENGTHS + b->slot[i], extra = b->extra[s];
+		unsigned bits = codes[s] | ((i & ((1U << extra) - 1)) << lens[s]);
+		lengths[i] = (bits << 8) | (lens[s] + extra);
+	}
 	unsigned at = from;
 	for (unsigned i = 0; i <= matches; ++i) {
 		unsigned next = i < matches ? list[i].start : to;
@@ -671,10 +679,10 @@ void zmash_write_block(struct encoder* b, const uint8_t* input, size_t size,
 		unsigned len = m->length - MIN_MATCH;
 		unsigned offset = m->distance - 1;
 		unsigned extra = log2_floor(offset | 2) - 1;
-		unsigned l = LENGTHS + b->slot[len];
+		unsigned l = lengths[len];
 		unsigned d = OFFSETS + 2 * extra + (offset >> extra);
-		unsigned n = lens[l] + b->extra[l];
-		uint32_t low = codes[l] | ((len & ((1U << b->extra[l]) - 1)) << lens[l]);
+		unsigned n = l & 255;
+		uint32_t low = l >> 8;
 		uint32_t high = codes[d] | ((offset & ((1U << extra) - 1)) << lens[d]);
 		put_word(w, low | ((uint64_t)high << n), n + lens[d] + extra);
 		at += m->length;
