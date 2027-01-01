@@ -652,6 +652,15 @@ void zmash_write_block(struct encoder* b, const uint8_t* input, size_t size,
 	unsigned at = from;
 	for (unsigned i = 0; i <= matches; ++i) {
 		unsigned next = i < matches ? list[i].start : to;
+		while (next - at >= 4) {
+			const uint8_t* p = input + base + at;
+			unsigned s0 = p[0], s1 = p[1], s2 = p[2], s3 = p[3];
+			uint32_t lo = codes[s0] | ((uint32_t)codes[s1] << lens[s0]);
+			uint32_t hi = codes[s2] | ((uint32_t)codes[s3] << lens[s2]);
+			unsigned split = lens[s0] + lens[s1];
+			put_word(w, lo | ((uint64_t)hi << split), split + lens[s2] + lens[s3]);
+			at += 4;
+		}
 		while (at < next) {
 			unsigned s = input[base + at++];
 			put(w, codes[s], lens[s]);
