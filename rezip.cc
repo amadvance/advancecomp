@@ -213,7 +213,7 @@ Archive:  /mnt/bag/home/am/data/src/advscan/prova.zip
 
 				cout << "  ";
 
-				cout << printable(i->name_get());
+				cout << printable(i->name_print());
 
 				cout << endl;
 

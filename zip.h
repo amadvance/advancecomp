@@ -238,6 +238,7 @@ public:
 	const std::string& parentname_get() const { return parent_name; }
 	void name_set(const std::string& Aname);
 	std::string name_get() const;
+	std::string name_print() const;
 	unsigned offset_get() const { return info.relative_offset_of_local_header; }
 
 	unsigned zipdate_get() const { return info.last_mod_file_date; }

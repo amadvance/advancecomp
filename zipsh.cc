@@ -38,28 +38,28 @@ void zip_entry::uncompressed_read(unsigned char* uncompressed_data) const
 
 	if (info.compression_method == ZIP_METHOD_DEFLATE) {
 		if (!decompress_deflate_zlib(data, compressed_size_get(), uncompressed_data, uncompressed_size_get())) {
-			throw error_invalid() << "Invalid compressed data on file " << name_get();
+			throw error_invalid() << "Invalid compressed data on file " << name_print();
 		}
 #if USE_BZIP2
 	} else if (info.compression_method == ZIP_METHOD_BZIP2) {
 		if (!decompress_bzip2(data, compressed_size_get(), uncompressed_data, uncompressed_size_get())) {
-			throw error_invalid() << "Invalid compressed data on file " << name_get();
+			throw error_invalid() << "Invalid compressed data on file " << name_print();
 		}
 #endif
 	} else if (info.compression_method == ZIP_METHOD_LZMA) {
 		// created by the option -N of advzip until version 2.6
-		throw error_unsupported() << "LZMA compression not supported anymore, convert the archive with advzip 2.6 using -z without -N, on file " << name_get();
+		throw error_unsupported() << "LZMA compression not supported anymore, convert the archive with advzip 2.6 using -z without -N, on file " << name_print();
 	} else if (info.compression_method == ZIP_METHOD_STORE) {
 		if (compressed_size_get() != uncompressed_size_get()) {
-			throw error_invalid() << "Invalid stored size on file " << name_get();
+			throw error_invalid() << "Invalid stored size on file " << name_print();
 		}
 		memcpy(uncompressed_data, data, uncompressed_size_get());
 	} else {
-		throw error_unsupported() << "Unsupported compression method on file " << name_get();
+		throw error_unsupported() << "Unsupported compression method on file " << name_print();
 	}
 
 	if (info.crc32 != crc32(0, uncompressed_data, uncompressed_size_get())) {
-		throw error_invalid() << "Invalid crc on file " << name_get();
+		throw error_invalid() << "Invalid crc on file " << name_print();
 	}
 }
 

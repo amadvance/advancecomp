@@ -547,6 +547,27 @@ string zip_entry::name_get() const
 	return name;
 }
 
+/**
+ * Get the name to show to the user.
+ * If it cannot be represented in the local encoding, any not ASCII char is replaced with '?'.
+ */
+string zip_entry::name_print() const
+{
+	string name(file_name, file_name + info.filename_length);
+	if (!(info.general_purpose_bit_flag & ZIP_GEN_FLAGS_EFS) || name.empty() || convert_name(name, false))
+		return name;
+
+	string r;
+	for (size_t i = 0; i < name.length(); ++i) {
+		unsigned char c = name[i];
+		if (c < 0x80)
+			r += name[i];
+		else if ((c & 0xC0) != 0x80) // one for each UTF-8 sequence
+			r += '?';
+	}
+	return r;
+}
+
 /** Check central directory entry. */
 void zip_entry::check_cent(const unsigned char* buf, unsigned buf_size) const
 {
