@@ -8,6 +8,10 @@ AC_CONFIG_SRCDIR([rezip.cc])
 AC_CONFIG_HEADERS([config.h])
 AC_CANONICAL_HOST
 
+dnl Select the CPU options only if the user did not provide the flags.
+dnl Check it before AC_PROG_CC, that always sets them.
+AS_IF([test -z "${CFLAGS+set}${CXXFLAGS+set}"], [ac_auto_cflags=yes], [ac_auto_cflags=no])
+
 dnl Checks for programs.
 AC_USE_SYSTEM_EXTENSIONS
 AC_PROG_CC
@@ -42,6 +46,24 @@ AC_CHECK_CXX_OPT([-Wall], [CXXFLAGS="$CXXFLAGS -Wall"], [])
 dnl Optimize at -O3
 AC_CHECK_CC_OPT([-O3], [CFLAGS="$CFLAGS -O3"], [])
 AC_CHECK_CXX_OPT([-O3], [CXXFLAGS="$CXXFLAGS -O3"], [])
+
+dnl Enable NEON on 32 bit ARM if this CPU has it, as compilers like the one of
+dnl Raspbian target ARMv6 by default. A 64 bit kernel may report it as asimd.
+dnl The programs then require a CPU with NEON. Set CFLAGS to avoid it.
+AS_IF([test $ac_auto_cflags = yes && test "x$cross_compiling" != xyes \
+	&& grep -E "^Features.* (neon|asimd)( |$)" /proc/cpuinfo >/dev/null 2>&1], [
+	AC_MSG_CHECKING([whether ${CC} targets 32 bit ARM without NEON])
+	AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[
+#if !defined(__arm__) || defined(__ARM_NEON) || defined(__ARM_NEON__)
+#error NEON is not missing
+#endif
+]], [])], [ac_missing_neon=yes], [ac_missing_neon=no])
+	AC_MSG_RESULT([$ac_missing_neon])
+	AS_IF([test $ac_missing_neon = yes], [
+		AC_CHECK_CC_OPT([-march=armv7-a -mfpu=neon], [CFLAGS="$CFLAGS -march=armv7-a -mfpu=neon"], [])
+		AC_CHECK_CXX_OPT([-march=armv7-a -mfpu=neon], [CXXFLAGS="$CXXFLAGS -march=armv7-a -mfpu=neon"], [])
+	])
+])
 
 dnl Checks for library functions.
 AC_CHECK_FUNCS([getopt getopt_long snprintf vsnprintf utimensat fchmod fchown])
