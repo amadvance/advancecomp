@@ -263,6 +263,13 @@ static adv_error mng_read_ihdr(adv_mng* mng, adv_fz* f, const unsigned char* ihd
 			goto err_data;
 		}
 
+		/* PNG filters operate on packed bytes, before expanding the palette indices. */
+		if (adv_png_unfilter_8(buf_line - 1, mng->dat_height, buf_ptr, buf_line) != 0) {
+			free(buf_ptr);
+			error_set_r(error, "Invalid filter type");
+			goto err_data;
+		}
+
 		/* expand */
 		out_ptr = mng->dat_ptr;
 		in_ptr = buf_ptr;
@@ -342,7 +349,7 @@ static adv_error mng_read_ihdr(adv_mng* mng, adv_fz* f, const unsigned char* ihd
 	}
 
 	r = 0;
-	if (mng->pixel == 1)
+	if (mng->pixel == 1 && bit_per_pixel == 8)
 		r = adv_png_unfilter_8(mng->dat_width * mng->pixel, mng->dat_height, mng->dat_ptr, mng->dat_line);
 	else if (mng->pixel == 3)
 		r = adv_png_unfilter_24(mng->dat_width * mng->pixel, mng->dat_height, mng->dat_ptr, mng->dat_line);
