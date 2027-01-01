@@ -6,15 +6,25 @@
 ADVANCECOMP VERSION 3.0 2027/01
 ===============================
 
-* The -1, -2 and -3 options now use a C port of zmash at levels 4,
-  9 and 10 respectively, optimized with SSE4.1 and NEON. The
-  default is still -2. Removed the old 7z library and libdeflate.
-  The -4 option now uses zopfli with 15 iterations instead of 5,
-  and also tries zmash at level 10 and keeps the smaller result.
+* The compression now uses zmash, in a C port optimized with SSE4.1
+  and NEON, that replaces zlib, libdeflate and 7z. Compared with
+  version 2.6, using the geometric mean of the speedups measured on
+  the Silesia corpus for ZIP, and on a sample of the QOI benchmark
+  images for PNG:
+  -1 is 4.3 times faster for ZIP and 2.7 times faster for PNG.
+  -2, the default, is 3.8 times faster for ZIP and 3 times faster
+  for PNG, with about the same size.
+  -3 is 2 times faster for ZIP and 1.4 times faster for PNG, with
+  smaller files. On average they are smaller also than the ones of
+  the old -4, that was 4 times slower for ZIP and 6.5 times slower
+  for PNG.
+  -4 now uses zopfli with 15 iterations instead of 5, and also tries
+  zmash, keeping the smaller result.
   The -i option now applies only to -4.
 * Faster advmng recompression. A fast compression test chooses between
-  the delta and the replacement image of each frame, avoiding in most
-  cases to compress both, and almost halving the compression time.
+  the delta and the replacement image of each frame. In most cases
+  each frame is now compressed only once instead of twice, almost
+  halving the compression time.
 * Faster advmng scroll detection using SSE2 and NEON.
 * Fixed advmng scroll detection for RGBA images.
 * Fixed reading of MNG files with a scrolling area larger than the
@@ -24,27 +34,18 @@ ADVANCECOMP VERSION 3.0 2027/01
   alpha [Wolf].
 * Preserve the palette and color key transparency of the PNG images
   when creating MNG files with advmng -a.
-* Store the not ASCII names in advzip archives as UTF-8, and convert
+* Store the non-ASCII names in advzip archives as UTF-8, and convert
   them to the local encoding when listing and extracting.
-* Faster loading of ZIP archives with the files stored in a different
-  order than the one of the central directory.
-* The -k option of advzip now keeps the access and modification times
-  at full precision.
 * Removed the experimental -N option of advzip. The archives created
-  with it can be converted with the version 2.6, recompressing
+  with it can be converted with version 2.6, recompressing
   them without the -N option.
-* Update zopfli to 1.0.3 and to its most recent commit ccf9f05.
+* Updated zopfli to 1.0.3 and to its most recent commit ccf9f05.
 * Fixed a misaligned memory access in zopfli.
-* Fixed out of bounds memory accesses in advmng with invalid MNG files
-  having a second IHDR of a different size, a delta image out of
-  the frame, or a reversed palette range [Anuragh K.P].
-* Fixed an out of bounds memory read in advzip with invalid ZIP files
-  having different sizes for a stored file [Anuragh K.P].
-* Fixed other out of bounds memory accesses in advpng and advmng with
-  incomplete palettes, too big images, and images with zero width
-  or height [Anuragh K.P].
-* Fixed an out of bounds memory read in advpng and advmng with invalid
-  filter types, that could copy unrelated memory in the output.
+* Fixed out of bounds memory accesses in advpng, advmng and advzip
+  with invalid PNG, MNG and ZIP files [Anuragh K.P].
+* Fixed other out of bounds memory reads in advpng and advmng with
+  invalid filter types, that could copy unrelated memory in the
+  output, and in the advmng scroll detection.
 * Fixed advzip -x to never write files outside the current directory.
   Absolute paths are extracted as relative ones, and archives with
   ".." in the paths are refused.
@@ -53,8 +54,6 @@ ADVANCECOMP VERSION 3.0 2027/01
   when the directory is "." or "..".
 * Fixed the temporary files to never overwrite existing files or follow
   symbolic links created by other users in the same directory.
-* Fixed out of bounds memory reads in the advmng scroll detection with
-  images smaller than the scroll range, or of different sizes.
 * Fixed advdef to never drop data from .gz files with more than one
   member. They are now joined in a single member.
 * Fixed advdef to never recompress .gz files with an extra field, like
@@ -67,37 +66,22 @@ ADVANCECOMP VERSION 3.0 2027/01
 * Fixed advmng -x and advzip -x to never write through an existing
   symbolic link with the name of an extracted file. Now they fail.
 * Keep the permissions, and if possible the owner, of the recompressed
-  files. In Windows keep the access control list.
-* Fixed the handling of files bigger than 4GB, of ZIP archives with more
-  than 65535 files, and of PNG chunks bigger than 2GB. They are not
-  supported, and now they are refused, without any change to the
-  original file.
-* Print the control chars present in file names and chunk types in a
+  files. On Windows keep the access control list.
+* Refuse files bigger than 4GB, ZIP archives with more than 65535
+  files, and PNG chunks bigger than 2GB, as they are not supported.
+  The original file is not changed.
+* Print the control characters present in file names and chunk types in a
   readable form, instead of sending them to the terminal.
-* Build with -O3 if supported by the compiler.
 * Fixed advzip to not delete archives containing only empty files or
-  directories, and to create them with the -a option [bug #234].
-* Fixed advzip -x to extract empty files, instead of stopping with
-  an error.
-* Fixed advzip -x to check the CRC of the extracted files.
+  directories, to create them with the -a option [bug #234], and to
+  extract empty files with the -x option.
 * Fixed advzip to store the local time in the archives, as expected by
   the other programs, and not the UTC one. Fixed also the listed and
   extracted times, wrong by one hour with the daylight saving time.
-* Fixed the ratio printed by advzip -l when the compressed data is
-  bigger than the original.
 * Fixed the RGB images written by advmng with the --lc and --vlc
   options. All the frames after the first had a wrong color type.
-* Fixed advmng -z to not write an invalid file when recompressing a
-  MNG without frames.
-* Fixed advmng -a to not delete an existing output file on error.
-* Fixed advmng -x with the -n option to remove the alpha channel also
-  from the RGBA images.
-* Accept PNG files with empty IDAT chunks.
-* Accept RGB PNG files with a suggested palette in advpng and advmng -a.
-  The palette is ignored and not kept.
-* Check the CRC of the chunks read from PNG and MNG files.
-* Replace the original files with a single atomic operation in Linux
-  and in the other POSIX systems.
+* Check the CRC of the chunks read from PNG and MNG files, and of the
+  files extracted with advzip -x.
 * Fixed SourceForge bugs #258, #259, #271, #272, #277, #278, #280,
   #283, #284, #285, #293, #294, #295, #296, #297, #298, #299,
   #311, #312.
