@@ -362,7 +362,8 @@ void extract_all(int argc, char* argv[], bool quiet)
 					throw error() << "Failed open for writing file " << file;
 
 				try {
-					if (fwrite(data, i->uncompressed_size_get(), 1, f) != 1)
+					// fwrite() returns 0 if the size is 0
+					if (i->uncompressed_size_get() != 0 && fwrite(data, i->uncompressed_size_get(), 1, f) != 1)
 						throw error() << "Failed write file " << file;
 				} catch (...) {
 					fclose(f);
