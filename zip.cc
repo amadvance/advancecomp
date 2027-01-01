@@ -160,10 +160,10 @@ bool cent_read(FILE* f, unsigned length, unsigned char*& data, unsigned& size)
 /** Code used for disk entry. */
 #define ZIP_UNIQUE_DISK 0
 
-/** Convert time_t to zip format. */
+/** Convert time_t to zip format, that uses the local time. */
 void time2zip(time_t tod, unsigned& date, unsigned& time)
 {
-	struct tm* tm = gmtime(&tod);
+	struct tm* tm = localtime(&tod);
 	assert(tm);
 	unsigned day = tm->tm_mday; // 1-31
 	unsigned mon = tm->tm_mon + 1; // 1-12
@@ -175,7 +175,7 @@ void time2zip(time_t tod, unsigned& date, unsigned& time)
 	time = (sec & 0x1F) | ((min & 0x3F) << 5) | ((hour & 0x1F) << 11);
 }
 
-/** Convert zip time to to time_t. */
+/** Convert zip time, that is a local time, to time_t. */
 time_t zip2time(unsigned date, unsigned time)
 {
 	struct tm tm;
@@ -188,6 +188,7 @@ time_t zip2time(unsigned date, unsigned time)
 	tm.tm_sec = (time & 0x1F) * 2; // 0-59
 	tm.tm_min = (time >> 5) & 0x3F; // 0-59
 	tm.tm_hour = (time >> 11) & 0x1F; // 0-23
+	tm.tm_isdst = -1; // detect if the daylight saving time is in effect
 	return mktime(&tm);
 }
 
