@@ -553,6 +553,10 @@ void convert_f_mng(adv_fz* f_in, adv_fz* f_out, unsigned* filec, unsigned* frame
 			}
 		}
 
+		// without frames the header is still missing
+		if (first)
+			convert_header(mng_write, f_out, filec, adv_mng_width_get(mng), adv_mng_height_get(mng), adv_mng_frequency_get(mng), info, false);
+
 		mng_write_footer(f_out, filec);
 	} catch (...) {
 		adv_mng_done(mng);
