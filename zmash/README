@@ -3,17 +3,20 @@ https://github.com/ptweezy/zmash
 Commit d9d7f2dbda0d36a934df67d9e6b144bd386f0d90
 Copyright (c) 2026 Parker Loflin. Distributed under the MIT license (COPYING).
 
-Level 4 uses src/deflate/middle/ with 16 lanes per SIMD vector. The
-scalar fallback runs the same search one lane at a time. Small inputs and
-highly repetitive data use the small/ and repeats.rs algorithms.
+Level 4 uses src/deflate/middle/ with 16 lanes per SIMD vector. SSE4.1
+and NEON compute hashes, find runs of matches and prepare prices for
+the path search. Each lane covers a 256-byte segment. Transposing the
+chosen steps back into input order lets the encoder skip runs of literals.
+The scalar fallback runs the same search one lane at a time. Small
+inputs and highly repetitive data use small/ and repeats.rs.
 
 Level 9 uses middle/rows.rs, passes.rs and ways.rs. It samples 4 KiB
 groups backwards and encodes them forwards. SSE4.1 and NEON update the
 hashes and sets of four strings at a time, fill in the lengths without
 a table, compute the distance symbols, and compare the costs of lengths
 3 to 16 in two vectors. The scalar implementation uses the same two
-passes, match choices and tie breaking. Levels 4 and
-9 share the queue that combines adjacent groups into DEFLATE blocks.
+passes, match choices and tie breaking. Levels 4 and 9 share the queue
+that combines adjacent groups into DEFLATE blocks.
 
 The level 10 match finder, seven passes over four paths and code length optimizer
 come from src/deflate/best/. The block encoder implements the subset of

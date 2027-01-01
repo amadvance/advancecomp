@@ -6,7 +6,8 @@
  */
 static void PATHS(struct middle* m, unsigned lanes)
 {
-	struct paths* p = &m->search.finder.paths;
+	struct finder* f = &m->search.finder;
+	struct paths* p = &f->paths;
 	const struct prices* prices = &m->prices;
 	const V zero = VAL(0), one = VAL(1), middle = VAL(MID);
 	const V best = VAL(prices->best), average = VAL(prices->average);
@@ -55,7 +56,12 @@ static void PATHS(struct middle* m, unsigned lanes)
 				STORE(p->long_gain[r] + lane, zero);
 				STORE(p->long_len[r] + lane, zero);
 				value = MAX(value, extended);
-				STORE(p->codes[row] + lane, OR(code, EQ(value, extended)));
+				code = OR(code, EQ(value, extended));
+#if WIDTH == 1
+				f->scratch.codes[lane * ROWS + row] = code;
+#else
+				STORE(p->codes[row] + lane, code);
+#endif
 				value = PLUS(value, best);
 				highest = MAX(highest, value);
 				STORE(p->gain[row] + lane, value);
@@ -69,6 +75,18 @@ static void PATHS(struct middle* m, unsigned lanes)
 				STORE(row, MINUS(PLUS(LOAD(row), up), down));
 			}
 		}
+#if WIDTH == 16
+		/* Return the selected steps to input order before walking
+		 * the path. Price lookup no longer needs the scratch space. */
+		for (unsigned row = 0; row < ROWS; row += 16) {
+			Bytes codes[16];
+			for (unsigned j = 0; j < 16; ++j)
+				codes[j] = LOAD(p->codes[row + j] + lane);
+			transpose16(codes);
+			for (unsigned j = 0; j < 16; ++j)
+				STORE(f->scratch.codes + (lane + j) * ROWS + row, codes[j]);
+		}
+#endif
 	}
 }
 #undef PATHS

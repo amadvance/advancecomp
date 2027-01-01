@@ -207,6 +207,7 @@ struct finder {
 	union {
 		uint16_t keys[CHUNK];
 		uint8_t literals[CHUNK];
+		uint8_t codes[CHUNK];
 	} scratch;
 	uint16_t distance[CHUNK + 1];
 	uint8_t length[CHUNK], front[CHUNK];
@@ -1045,8 +1046,17 @@ static unsigned parse_chunk(struct middle* m, const uint8_t* data, size_t from,
 	m->paths(m, lanes);
 	unsigned stop = min_unsigned(lanes * ROWS, limit);
 	while (at < stop) {
-		unsigned code = p->codes[at % ROWS][at / ROWS];
+		unsigned code = f->scratch.codes[at];
 		if (!code) {
+#if defined(__GNUC__)
+			/* Skip up to eight consecutive literals without stepping
+			 * past the last byte of a partial chunk. */
+			if (at + 8 <= stop) {
+				uint64_t word = load64(f->scratch.codes + at);
+				at += word ? __builtin_ctzll(word) / 8 : 8;
+				continue;
+			}
+#endif
 			++at;
 			continue;
 		}
