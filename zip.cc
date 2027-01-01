@@ -921,6 +921,9 @@ zip::~zip()
 {
 	if (is_open())
 		close();
+
+	// not freed by close() if open() failed
+	data_free(zipfile_comment);
 }
 
 void zip::create()
