@@ -2,7 +2,7 @@ Name{number}
 	advpng - AdvanceCOMP PNG Compression Utility
 
 Synopsis
-	:advpng [-l, --list] [-z, --recompress] [-0, --shrink-0]
+	:advpng [-l, --list] [-z, --recompress] [-0, --shrink-store]
 	:	[-1, --shrink-fast] [-2, --shrink-normal] [-3, --shrink-extra]
 	:	[-4, --shrink-insane] [-i, --iter N]
 	:	[-f, --force] [-q, --quiet]
@@ -56,7 +56,8 @@ Options
 
 	-i, --iter N
 		Set the number of zopfli iterations for -4 only.
-		Values below the default of 15 are ignored.
+		N must be a non-negative decimal integer. Values below
+		the default of 15 are ignored.
 		More iterations usually give a better compression, but may
 		require a lot more time.
 		Try for example with 20, 30, 50, and so on.

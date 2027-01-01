@@ -518,7 +518,6 @@ struct option long_options[] = {
 	{ "shrink-insane", 0, 0, '4' },
 	{ "iter", 1, 0, 'i' },
 
-	{ "verbose", 0, 0, 'v' },
 	{ "quiet", 0, 0, 'q' },
 	{ "help", 0, 0, 'h' },
 	{ "version", 0, 0, 'V' },
@@ -552,7 +551,7 @@ void usage()
 	cout << "  " SWITCH_GETOPT_LONG("-2, --shrink-normal ", "-2") "  Compress normal (zmash 9)" << endl;
 	cout << "  " SWITCH_GETOPT_LONG("-3, --shrink-extra  ", "-3") "  Compress extra (zmash 10)" << endl;
 	cout << "  " SWITCH_GETOPT_LONG("-4, --shrink-insane ", "-4") "  Compress extreme (zopfli and zmash 10)" << endl;
-	cout << "  " SWITCH_GETOPT_LONG("-i N, --iter=N      ", "-i") "  Zopfli iterations (-4 only)" << endl;
+	cout << "  " SWITCH_GETOPT_LONG("-i N, --iter=N      ", "-i N") "  Zopfli iterations (-4 only, minimum 15)" << endl;
 	cout << "  " SWITCH_GETOPT_LONG("-k, --keep-file-time", "-k") "  REZIP! Don't alter zip time" << endl;
 	cout << "  " SWITCH_GETOPT_LONG("-q, --quiet         ", "-q") "  Don't print on the console" << endl;
 	cout << "  " SWITCH_GETOPT_LONG("-h, --help          ", "-h") "  Help of the program" << endl;
@@ -642,7 +641,7 @@ void process(int argc, char* argv[])
 			level.level = shrink_insane;
 			break;
 		case 'i' :
-			level.iter = atoi(optarg);
+			level.iter = parse_iterations(optarg);
 			break;
 		case 'q' :
 			quiet = true;

@@ -48,8 +48,10 @@ enum shrink_level_t {
 
 struct shrink_t {
 	enum shrink_level_t level;
-	unsigned iter;
+	int iter;
 };
+
+int parse_iterations(const char* arg);
 
 bool compress_zlib(shrink_t level, unsigned char* out_data, unsigned& out_size, const unsigned char* in_data, unsigned in_size);
 bool compress_deflate(shrink_t level, unsigned char* out_data, unsigned& out_size, const unsigned char* in_data, unsigned in_size);

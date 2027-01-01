@@ -22,6 +22,7 @@
 
 #include "compress.h"
 #include "data.h"
+#include "except.h"
 #include "zmash/zmash.h"
 
 extern "C" {
@@ -29,6 +30,16 @@ extern "C" {
 }
 
 #include <new>
+
+int parse_iterations(const char* arg)
+{
+	char* end;
+	errno = 0;
+	long value = strtol(arg, &end, 10);
+	if (*arg < '0' || *arg > '9' || *end || errno == ERANGE || value > INT_MAX)
+		throw error() << "Invalid argument for option -i (expected an integer from 0 to " << INT_MAX << ")";
+	return (int)value;
+}
 
 bool decompress_deflate_zlib(const unsigned char* in_data, unsigned in_size, unsigned char* out_data, unsigned out_size)
 {
@@ -235,7 +246,9 @@ static bool compress_buffer(shrink_t level, bool zlib_format, unsigned char* out
 	if (level.level == shrink_insane) {
 		ZopfliOptions options;
 		ZopfliInitOptions(&options);
-		options.numiterations = level.iter > 15 ? level.iter : 15;
+		// Values below the Zopfli default (15) are ignored.
+		if (level.iter > options.numiterations)
+			options.numiterations = level.iter;
 		unsigned char* data = 0;
 		size = 0;
 		ZopfliCompress(&options, zlib_format ? ZOPFLI_FORMAT_ZLIB : ZOPFLI_FORMAT_DEFLATE, in_data, in_size, &data, &size);

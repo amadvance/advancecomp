@@ -18,11 +18,11 @@ advmng [\-l, \-\-list] [\-z, \-\-recompress]
 .PD 0
 .PP
 .PD
-	[\-s, \-\-scroll HxV] [\-S, \-\-scroll\-square]
+	[\-s, \-\-scroll HxV] [\-S, \-\-scroll\-square N]
 .PD 0
 .PP
 .PD
-	[\-e, \-\-expand] [\-r, \-\-reduce]
+	[\-e, \-\-expand] [\-r, \-\-reduce] [\-n, \-\-noalpha]
 .PD 0
 .PP
 .PD
@@ -106,7 +106,8 @@ result.
 .TP
 .B \-i, \-\-iter N
 Set the number of zopfli iterations for \-4 only.
-Values below the default of 15 are ignored.
+N must be a non\-negative decimal integer. Values below
+the default of 15 are ignored.
 More iterations usually give a better compression, but may
 require a lot more time.
 Try for example with 20, 30, 50, and so on.

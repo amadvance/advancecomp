@@ -1025,6 +1025,7 @@ struct option long_options[] = {
 	{ "scroll", 1, 0, 's' },
 	{ "reduce", 0, 0, 'r' },
 	{ "expand", 0, 0, 'e' },
+	{ "noalpha", 0, 0, 'n' },
 	{ "lc", 0, 0, 'c' },
 	{ "vlc", 0, 0, 'C' },
 	{ "force", 0, 0, 'f' },
@@ -1054,14 +1055,14 @@ void usage()
 	cout << "  " SWITCH_GETOPT_LONG("-l, --list            ", "-l    ") "  List the content of the files" << endl;
 	cout << "  " SWITCH_GETOPT_LONG("-z, --recompress      ", "-z    ") "  Recompress the specified files" << endl;
 	cout << "  " SWITCH_GETOPT_LONG("-x, --extract         ", "-x    ") "  Extract all the .PNG frames" << endl;
-	cout << "  " SWITCH_GETOPT_LONG("-a, --add F MNG PNG...", "-a    ") "  Create a .MNG file at F frame/s from .PNG files" << endl;
+	cout << "  " SWITCH_GETOPT_LONG("-a, --add F MNG PNG...", "-a F  ") "  Create a .MNG file at F frame/s from .PNG files" << endl;
 	cout << "Options:" << endl;
 	cout << "  " SWITCH_GETOPT_LONG("-0, --shrink-store    ", "-0    ") "  Don't compress" << endl;
 	cout << "  " SWITCH_GETOPT_LONG("-1, --shrink-fast     ", "-1    ") "  Compress fast (zmash 4)" << endl;
 	cout << "  " SWITCH_GETOPT_LONG("-2, --shrink-normal   ", "-2    ") "  Compress normal (zmash 9)" << endl;
 	cout << "  " SWITCH_GETOPT_LONG("-3, --shrink-extra    ", "-3    ") "  Compress extra (zmash 10)" << endl;
 	cout << "  " SWITCH_GETOPT_LONG("-4, --shrink-insane   ", "-4    ") "  Compress extreme (zopfli and zmash 10)" << endl;
-	cout << "  " SWITCH_GETOPT_LONG("-i N, --iter=N        ", "-i    ") "  Zopfli iterations (-4 only)" << endl;
+	cout << "  " SWITCH_GETOPT_LONG("-i N, --iter=N        ", "-i N  ") "  Zopfli iterations (-4 only, minimum 15)" << endl;
 	cout << "  " SWITCH_GETOPT_LONG("-s, --scroll NxM      ", "-s NxM") "  Enable the scroll optimization with a NxM pattern" << endl;
 	cout << "  " SWITCH_GETOPT_LONG("                      ", "      ") "  search. from -Nx-M to NxM. Example: -s 4x6" << endl;
 	cout << "  " SWITCH_GETOPT_LONG("-S, --scroll-square N ", "-S N  ") "  Enable the square scroll optimization with a NxN pattern" << endl;
@@ -1074,7 +1075,7 @@ void usage()
 	cout << "  " SWITCH_GETOPT_LONG("-q, --quiet           ", "-q    ") "  Don't print on the console" << endl;
 	cout << "  " SWITCH_GETOPT_LONG("-v, --verbose         ", "-v    ") "  Print on the console more information" << endl;
 	cout << "  " SWITCH_GETOPT_LONG("-h, --help            ", "-h    ") "  Help of the program" << endl;
-	cout << "  " SWITCH_GETOPT_LONG("-V, --version         ", "-B    ") "  Version of the program" << endl;
+	cout << "  " SWITCH_GETOPT_LONG("-V, --version         ", "-V    ") "  Version of the program" << endl;
 }
 
 void process(int argc, char* argv[])
@@ -1165,7 +1166,7 @@ void process(int argc, char* argv[])
 			opt_level.level = shrink_insane;
 			break;
 		case 'i' :
-			opt_level.iter = atoi(optarg);
+			opt_level.iter = parse_iterations(optarg);
 			break;
 		case 's' : {
 			int n, s;

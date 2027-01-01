@@ -2,7 +2,7 @@
 .SH NAME
 advpng \- AdvanceCOMP PNG Compression Utility
 .SH SYNOPSIS 
-advpng [\-l, \-\-list] [\-z, \-\-recompress] [\-0, \-\-shrink\-0]
+advpng [\-l, \-\-list] [\-z, \-\-recompress] [\-0, \-\-shrink\-store]
 .PD 0
 .PP
 .PD
@@ -73,7 +73,8 @@ result.
 .TP
 .B \-i, \-\-iter N
 Set the number of zopfli iterations for \-4 only.
-Values below the default of 15 are ignored.
+N must be a non\-negative decimal integer. Values below
+the default of 15 are ignored.
 More iterations usually give a better compression, but may
 require a lot more time.
 Try for example with 20, 30, 50, and so on.

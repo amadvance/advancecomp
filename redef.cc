@@ -696,7 +696,6 @@ void rezip_all(int argc, char* argv[])
 #if HAVE_GETOPT_LONG
 struct option long_options[] = {
 	{ "recompress", 0, 0, 'z' },
-	{ "list", 0, 0, 'l' },
 
 	{ "shrink-store", 0, 0, '0' },
 	{ "shrink-fast", 0, 0, '1' },
@@ -704,7 +703,9 @@ struct option long_options[] = {
 	{ "shrink-extra", 0, 0, '3' },
 	{ "shrink-insane", 0, 0, '4' },
 	{ "iter", 1, 0, 'i' },
+
 	{ "keep-timestamp", 0, 0, 'k' },
+	{ "force", 0, 0, 'f' },
 	{ "quiet", 0, 0, 'q' },
 	{ "help", 0, 0, 'h' },
 	{ "version", 0, 0, 'V' },
@@ -712,7 +713,7 @@ struct option long_options[] = {
 };
 #endif
 
-#define OPTIONS "zl01234i:kfqhV"
+#define OPTIONS "z01234i:kfqhV"
 
 void version()
 {
@@ -735,7 +736,7 @@ void usage()
 	cout << "  " SWITCH_GETOPT_LONG("-4, --shrink-insane ", "-4") "  Compress extreme (zopfli and zmash 10)" << endl;
 	cout << "  " SWITCH_GETOPT_LONG("-k, --keep-timestamp", "-k") "  Keep the original timestamp" << endl;
 
-	cout << "  " SWITCH_GETOPT_LONG("-i N, --iter=N      ", "-i") "  Zopfli iterations (-4 only)" << endl;
+	cout << "  " SWITCH_GETOPT_LONG("-i N, --iter=N      ", "-i N") "  Zopfli iterations (-4 only, minimum 15)" << endl;
 	cout << "  " SWITCH_GETOPT_LONG("-f, --force         ", "-f") "  Force the new file also if it's bigger" << endl;
 	cout << "  " SWITCH_GETOPT_LONG("-q, --quiet         ", "-q") "  Don't print on the console" << endl;
 	cout << "  " SWITCH_GETOPT_LONG("-h, --help          ", "-h") "  Help of the program" << endl;
@@ -793,7 +794,7 @@ void process(int argc, char* argv[])
 			opt_level.level = shrink_insane;
 			break;
 		case 'i' :
-			opt_level.iter = atoi(optarg);
+			opt_level.iter = parse_iterations(optarg);
 			break;
 		case 'f' :
 			opt_force = true;
