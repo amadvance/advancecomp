@@ -115,8 +115,6 @@ static inline void scalar_symbols16(struct passes* p, unsigned at)
 #endif
 
 #if defined(ZMASH_X86)
-#define SSE41 __attribute__((target("sse4.1")))
-
 static inline SSE41 void simd_hash16(uint32_t* hash, const uint8_t* bytes)
 {
 	const __m128i factor = _mm_set1_epi32(HASH);
@@ -171,38 +169,16 @@ static inline SSE41 unsigned simd_merge8(const uint16_t* prev, const uint16_t* m
 	return _mm_movemask_epi8(_mm_packs_epi16(same, same)) % 256 ^ 255;
 }
 
-/* The exponent of 2x+1 as a float, and the first bit of its mantissa,
- * are the symbol of the offset x. Only for x = 0 it is less than zero. */
-static inline SSE41 __m128i symbols8(const uint16_t* off)
-{
-	const __m128i half = _mm_set1_epi16(-0x8000);
-	__m128i x = _mm_loadu_si128((const __m128i*)off);
-	__m128i a = _mm_srli_epi32(_mm_unpacklo_epi16(half, x), 15);
-	__m128i b = _mm_srli_epi32(_mm_unpackhi_epi16(half, x), 15);
-	a = _mm_srli_epi32(_mm_castps_si128(_mm_cvtepi32_ps(a)), 22);
-	b = _mm_srli_epi32(_mm_castps_si128(_mm_cvtepi32_ps(b)), 22);
-	return _mm_sub_epi16(_mm_packs_epi32(a, b), _mm_set1_epi16(256));
-}
-
 static inline SSE41 void simd_symbols16(struct passes* p, unsigned at)
 {
-	__m128i x[16], y[16];
+	__m128i x[16];
 	for (unsigned j = 0; j <= SHORTS; ++j) {
 		const uint16_t* off = (j < SHORTS ? offsets(p, j) : p->offset) + at;
-		x[j] = _mm_packus_epi16(symbols8(off), symbols8(off + 8));
+		x[j] = _mm_packus_epi16(symbols8(_mm_loadu_si128((const __m128i*)off)),
+			symbols8(_mm_loadu_si128((const __m128i*)(off + 8))));
 	}
 	x[15] = _mm_setzero_si128();
-	/* Interleaving both halves four times turns columns into rows. */
-	for (unsigned round = 0; round < 2; ++round) {
-		for (unsigned j = 0; j < 8; ++j) {
-			y[2 * j] = _mm_unpacklo_epi8(x[j], x[j + 8]);
-			y[2 * j + 1] = _mm_unpackhi_epi8(x[j], x[j + 8]);
-		}
-		for (unsigned j = 0; j < 8; ++j) {
-			x[2 * j] = _mm_unpacklo_epi8(y[j], y[j + 8]);
-			x[2 * j + 1] = _mm_unpackhi_epi8(y[j], y[j + 8]);
-		}
-	}
+	transpose16(x);
 	for (unsigned j = 0; j < 16; ++j)
 		_mm_storeu_si128((__m128i*)p->symbols[at + j], x[j]);
 }
@@ -255,34 +231,16 @@ static inline unsigned simd_merge8(const uint16_t* prev, const uint16_t* more, u
 	return vget_lane_u8(vpadd_u8(sum, sum), 0);
 }
 
-/* As distance_symbol(). */
-static inline uint8x8_t symbols8(const uint16_t* off)
-{
-	uint16x8_t x = vld1q_u16(off);
-	uint16x8_t zeros = vclzq_u16(vorrq_u16(x, vdupq_n_u16(2)));
-	uint16x8_t extra = vsubq_u16(vdupq_n_u16(14), zeros);
-	uint16x8_t top = vshlq_u16(x, vnegq_s16(vreinterpretq_s16_u16(extra)));
-	return vmovn_u16(vaddq_u16(vaddq_u16(extra, extra), top));
-}
-
 static inline void simd_symbols16(struct passes* p, unsigned at)
 {
 	uint8x16_t x[16];
 	for (unsigned j = 0; j <= SHORTS; ++j) {
 		const uint16_t* off = (j < SHORTS ? offsets(p, j) : p->offset) + at;
-		x[j] = vcombine_u8(symbols8(off), symbols8(off + 8));
+		x[j] = vcombine_u8(symbols8(vld1q_u16(off)),
+			symbols8(vld1q_u16(off + 8)));
 	}
 	x[15] = vdupq_n_u8(0);
-	/* Interleaving both halves four times turns columns into rows. */
-	for (unsigned round = 0; round < 4; ++round) {
-		uint8x16x2_t y[8];
-		for (unsigned j = 0; j < 8; ++j)
-			y[j] = vzipq_u8(x[j], x[j + 8]);
-		for (unsigned j = 0; j < 8; ++j) {
-			x[2 * j] = y[j].val[0];
-			x[2 * j + 1] = y[j].val[1];
-		}
-	}
+	transpose16(x);
 	for (unsigned j = 0; j < 16; ++j)
 		vst1q_u8(p->symbols[at + j], x[j]);
 }

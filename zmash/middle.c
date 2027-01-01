@@ -204,7 +204,11 @@ struct finder {
 	uint8_t window[8 + WINDOW + CHUNK + MAX_MATCH + 64];
 	uint16_t table[65536], second[8192];
 	unsigned shift[2];
-	uint16_t keys[CHUNK], distance[CHUNK + 1];
+	union {
+		uint16_t keys[CHUNK];
+		uint8_t literals[CHUNK];
+	} scratch;
+	uint16_t distance[CHUNK + 1];
 	uint8_t length[CHUNK], front[CHUNK];
 	struct candidate longs[LONGS];
 	struct paths paths;
@@ -225,6 +229,7 @@ struct middle {
 	Counts recent;
 	unsigned bytes;
 	struct prices prices;
+	void (*prepare)(struct middle*, const uint8_t*, unsigned, unsigned);
 	void (*paths)(struct middle*, unsigned);
 };
 
@@ -641,7 +646,7 @@ static void lookup(struct finder* f, const uint8_t* data, size_t from, unsigned 
 		uint16_t* table = round ? f->second : f->table;
 		unsigned shift = f->shift[round];
 		int five = effort && !round;
-		uint16_t* keys = f->keys;
+		uint16_t* keys = f->scratch.keys;
 		make_hashes(keys, data, n, shift, five);
 		for (unsigned i = 0; i < n; ++i) {
 			const uint8_t* p = data + i;
@@ -934,6 +939,99 @@ static inline uint8x16_t lookup16(const uint8_t* t, uint8x16_t x)
 #include "middle_paths.h"
 #endif
 
+#if defined(ZMASH_X86)
+static inline SSE41 Bytes match_prices(const uint8_t* prices, const uint16_t* d, Bytes length)
+{
+	__m128i one = _mm_set1_epi16(1);
+	__m128i a = _mm_sub_epi16(_mm_loadu_si128((const __m128i*)d), one);
+	__m128i b = _mm_sub_epi16(_mm_loadu_si128((const __m128i*)(d + 8)), one);
+	__m128i index = _mm_packus_epi16(symbols8(a), symbols8(b));
+	index = _mm_andnot_si128(_mm_cmpeq_epi8(length, _mm_setzero_si128()), index);
+	__m128i low = _mm_loadu_si128((const __m128i*)prices);
+	__m128i high = _mm_loadu_si128((const __m128i*)(prices + 16));
+	return _mm_blendv_epi8(_mm_shuffle_epi8(low, index), _mm_shuffle_epi8(high, index),
+		_mm_slli_epi16(index, 3));
+}
+#elif defined(ZMASH_NEON)
+static inline Bytes match_prices(const uint8_t* prices, const uint16_t* d, Bytes length)
+{
+	uint16x8_t one = vdupq_n_u16(1);
+	uint16x8_t a = vsubq_u16(vld1q_u16(d), one);
+	uint16x8_t b = vsubq_u16(vld1q_u16(d + 8), one);
+	Bytes index = vcombine_u8(symbols8(a), symbols8(b));
+	index = vbicq_u8(index, vceqq_u8(length, vdupq_n_u8(0)));
+#if defined(__aarch64__)
+	uint8x16x2_t table = { { vld1q_u8(prices), vld1q_u8(prices + 16) } };
+	return vqtbl2q_u8(table, index);
+#else
+	uint8x8x4_t table = { { vld1_u8(prices), vld1_u8(prices + 8),
+		vld1_u8(prices + 16), vld1_u8(prices + 24) } };
+	return vcombine_u8(vtbl4_u8(table, vget_low_u8(index)), vtbl4_u8(table, vget_high_u8(index)));
+#endif
+}
+#endif
+
+#if defined(ZMASH_X86) || defined(ZMASH_NEON)
+/* Compute the prices in input order. Turn 16 columns of 16 bytes at
+ * a time into rows so the path search can advance all lanes together. */
+#if defined(ZMASH_X86)
+SSE41
+#endif
+static void simd_prices(struct middle* m, const uint8_t* data, unsigned size, unsigned lanes)
+{
+	struct finder* f = &m->search.finder;
+	struct paths* p = &f->paths;
+	uint8_t* literals = f->scratch.literals;
+	for (unsigned i = 0; i < size; ++i)
+		literals[i] = m->prices.literal[data[i]];
+	unsigned padded = ((lanes + 15) & ~15U) * ROWS;
+	memset(literals + size, m->prices.best, padded - size);
+	for (unsigned lane = 0; lane < lanes; lane += 16) {
+		for (unsigned row = 0; row < ROWS; row += 16) {
+			Bytes front[16], length[16], price[16], lit[16];
+			for (unsigned j = 0; j < 16; ++j) {
+				unsigned i = (lane + j) * ROWS + row;
+				memcpy(&front[j], f->front + i, 16);
+				memcpy(&lit[j], literals + i, 16);
+				memcpy(&length[j], f->length + i, 16);
+#if defined(ZMASH_X86)
+				length[j] = _mm_subs_epu8(length[j], _mm_set1_epi8(2));
+#else
+				length[j] = vqsubq_u8(length[j], vdupq_n_u8(2));
+#endif
+				price[j] = match_prices(m->prices.offset, f->distance + i, length[j]);
+			}
+			transpose16(front);
+			transpose16(length);
+			transpose16(price);
+			transpose16(lit);
+			for (unsigned j = 0; j < 16; ++j) {
+				memcpy(p->front[row + j] + lane, &front[j], 16);
+				memcpy(p->length[row + j] + lane, &length[j], 16);
+				memcpy(p->price[row + j] + lane, &price[j], 16);
+				memcpy(p->literal[row + j] + lane, &lit[j], 16);
+			}
+		}
+	}
+}
+#endif
+
+#if !defined(ZMASH_NEON)
+static void scalar_prices(struct middle* m, const uint8_t* data, unsigned size, unsigned lanes)
+{
+	struct finder* f = &m->search.finder;
+	struct paths* p = &f->paths;
+	for (unsigned i = 0; i < lanes * ROWS; ++i) {
+		unsigned r = i % ROWS, l = i / ROWS;
+		unsigned symbol = f->length[i] >= 3 ? distance_symbol(f->distance[i]) : 0;
+		p->literal[r][l] = i < size ? m->prices.literal[data[i]] : m->prices.best;
+		p->length[r][l] = f->length[i] >= 3 ? f->length[i] - 2 : 0;
+		p->price[r][l] = m->prices.offset[symbol];
+		p->front[r][l] = f->front[i];
+	}
+}
+#endif
+
 /* Search independent segments in parallel, then follow the chosen edges
  * in input order. A match can extend past a segment or even the chunk. */
 static unsigned parse_chunk(struct middle* m, const uint8_t* data, size_t from,
@@ -943,14 +1041,7 @@ static unsigned parse_chunk(struct middle* m, const uint8_t* data, size_t from,
 	struct paths* p = &f->paths;
 	unsigned lanes = (size + ROWS - 1) / ROWS;
 	long_matches(f, data, from, size, lanes * ROWS, limit);
-	for (unsigned i = 0; i < lanes * ROWS; ++i) {
-		unsigned r = i % ROWS, l = i / ROWS;
-		unsigned symbol = f->length[i] >= 3 ? distance_symbol(f->distance[i]) : 0;
-		p->literal[r][l] = i < size ? m->prices.literal[data[i]] : m->prices.best;
-		p->length[r][l] = f->length[i] >= 3 ? f->length[i] - 2 : 0;
-		p->price[r][l] = m->prices.offset[symbol];
-		p->front[r][l] = f->front[i];
-	}
+	m->prepare(m, data, size, lanes);
 	m->paths(m, lanes);
 	unsigned stop = min_unsigned(lanes * ROWS, limit);
 	while (at < stop) {
@@ -1168,10 +1259,14 @@ static void middle_input(struct middle* m)
 {
 	m->queue.list = m->list;
 #if defined(ZMASH_X86)
-	m->paths = __builtin_cpu_supports("sse4.1") ? simd_paths : scalar_paths;
+	int simd = __builtin_cpu_supports("sse4.1");
+	m->prepare = simd ? simd_prices : scalar_prices;
+	m->paths = simd ? simd_paths : scalar_paths;
 #elif defined(ZMASH_NEON)
+	m->prepare = simd_prices;
 	m->paths = simd_paths;
 #else
+	m->prepare = scalar_prices;
 	m->paths = scalar_paths;
 #endif
 	size_t at = 0;
